@@ -1,11 +1,14 @@
+import logging
+from datetime import timedelta
+
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db import models
-import logging
+from django.utils import timezone
 from .models import Contact
 from .serializers import ContactSerializer, ContactCreateSerializer, ContactUpdateSerializer
 from .tasks import send_contact_notifications
@@ -72,11 +75,11 @@ class ContactCreateAPIView(generics.CreateAPIView):
 
 class ContactListAPIView(generics.ListAPIView):
     """
-    List all contacts (authenticated users only)
+    List all contacts for staff administrators
     """
     queryset = Contact.objects.all().order_by('-contact_date')
     serializer_class = ContactSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     
     def get_queryset(self):
         """Filter contacts based on query parameters"""
@@ -105,11 +108,11 @@ class ContactListAPIView(generics.ListAPIView):
 
 class ContactDetailAPIView(generics.RetrieveUpdateAPIView):
     """
-    Retrieve and update a specific contact by ID (authenticated users only)
+    Retrieve and update a specific contact for staff administrators
     """
     queryset = Contact.objects.all()
     serializer_class = ContactSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     lookup_field = 'id'
     
     def get_serializer_class(self):
@@ -137,19 +140,17 @@ def user_contacts(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdminUser])
 def contact_stats(request):
     """
     Get contact statistics for admin dashboard
     """
     try:
         from django.db.models import Count, Q
-        from datetime import datetime, timedelta
-        
         # Get basic stats
         total_contacts = Contact.objects.count()
         new_contacts = Contact.objects.filter(status='new').count()
-        today = datetime.now().date()
+        today = timezone.localdate()
         this_week = today - timedelta(days=7)
         
         # Get status breakdown
@@ -208,7 +209,7 @@ def contact(request):
             'There has been an inquiry for ' + listing + '. Sign into the admin panel for more info',
             'traversy.brad@gmail.com',
             [realtor_email, 'admin@bradtraversy.com'],
-            fail_silently=False
+            fail_silently=False,
         )
 
         messages.success(request, 'Your request has been submitted, a realtor will get back to you soon')

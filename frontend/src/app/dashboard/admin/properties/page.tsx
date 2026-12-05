@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -8,7 +9,6 @@ import { api } from '@/lib/api';
 import {
   Building2,
   Search,
-  Filter,
   Eye,
   Check,
   X,
@@ -19,9 +19,7 @@ import {
   Calendar,
   User,
   MoreHorizontal,
-  ExternalLink,
   Clock,
-  MessageSquare,
   Shield
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -53,8 +51,41 @@ interface PropertyModeration {
   sqft: number;
 }
 
+interface ModerationApiItem {
+  id: string | number;
+  listing: {
+    id: string | number;
+    title: string;
+    address: string;
+    city: string;
+    price: number;
+    realtor_name?: string | null;
+    realtor_email?: string | null;
+    photo_main?: string | null;
+    photo_1?: string | null;
+    photo_2?: string | null;
+    photo_3?: string | null;
+    property_type: string;
+    bedrooms: number;
+    bathrooms: string | number;
+    sqft: number;
+  };
+  status: PropertyModeration['status'];
+  priority: PropertyModeration['priority'];
+  submitted_date: string;
+  reviewed_date?: string | null;
+  reviewed_by_name?: string | null;
+  reason?: string | null;
+  notes?: string | null;
+  report_count?: number | null;
+}
+
+type ModerationApiResponse =
+  | ModerationApiItem[]
+  | { results?: ModerationApiItem[] };
+
 export default function PropertyModerationPage() {
-  const { user, isAuthenticated, role } = useAuth();
+  const { isAuthenticated, role } = useAuth();
   const router = useRouter();  const [properties, setProperties] = useState<PropertyModeration[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,28 +116,29 @@ export default function PropertyModerationPage() {
       setError(null);
       
       // Fetch real moderation data from backend
-      const response = await api.get('/api/listings/admin/moderation/');
+      const response = await api.get<ModerationApiResponse>('/api/listings/admin/moderation/');
       
       // Check if we have results (paginated response) or direct array
-      const moderationData = response.data.results || response.data;
+      const moderationData = Array.isArray(response.data) ? response.data : response.data.results;
       
       if (!Array.isArray(moderationData)) {
         throw new Error('Invalid response format: expected array of moderation items');
       }
       
       // Transform backend data to match frontend interface
-      const transformedProperties: PropertyModeration[] = moderationData.map((item: any) => ({
+      const transformedProperties: PropertyModeration[] = moderationData.map((item) => ({
         id: item.id.toString(),
         propertyId: item.listing.id.toString(),
         title: item.listing.title,
         address: `${item.listing.address}, ${item.listing.city}`,
-        price: item.listing.price,        agentName: item.listing.realtor_name || 'Unknown Agent',
+        price: item.listing.price,
+        agentName: item.listing.realtor_name || 'Unknown Agent',
         agentEmail: item.listing.realtor_email || 'agent@example.com',
         status: item.status,
         priority: item.priority,
         submittedDate: item.submitted_date,
-        reviewedDate: item.reviewed_date,
-        reviewedBy: item.reviewed_by_name,
+        reviewedDate: item.reviewed_date || undefined,
+        reviewedBy: item.reviewed_by_name || undefined,
         reason: item.reason || '',
         notes: item.notes || '',
         reportCount: item.report_count || 0,
@@ -115,18 +147,22 @@ export default function PropertyModerationPage() {
           item.listing.photo_1,
           item.listing.photo_2,
           item.listing.photo_3
-        ].filter(Boolean),
+        ].filter((image): image is string => Boolean(image)),
         propertyType: item.listing.property_type,
         bedrooms: item.listing.bedrooms,
-        bathrooms: parseFloat(item.listing.bathrooms) || 0,        sqft: item.listing.sqft,
-        yearBuilt: item.listing.year_built
+        bathrooms: Number.parseFloat(String(item.listing.bathrooms)) || 0,
+        sqft: item.listing.sqft
       }));
       
       setProperties(transformedProperties);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to load moderation data:', error);
-      console.error('Error details:', error.response?.data);
-      setError(error.response?.data?.message || error.message || 'Failed to load properties for moderation. Please try again.');
+      if (axios.isAxiosError<{ message?: string }>(error)) {
+        console.error('Error details:', error.response?.data);
+        setError(error.response?.data?.message || error.message || 'Failed to load properties for moderation. Please try again.');
+      } else {
+        setError(error instanceof Error ? error.message : 'Failed to load properties for moderation. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -152,9 +188,12 @@ export default function PropertyModerationPage() {
       setShowModerationModal(false);
       setModerationNotes('');
       setSelectedProperty(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to moderate property:', error);
-      setError(error.response?.data?.message || `Failed to ${action} property. Please try again.`);
+      const message = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message || error.message
+        : error instanceof Error ? error.message : undefined;
+      setError(message || `Failed to ${action} property. Please try again.`);
     }
   };
 
@@ -468,7 +507,7 @@ export default function PropertyModerationPage() {
                     {/* Actions */}
                     <div className="flex items-center gap-2 ml-4">
                       <InstantLoadingLink
-                        href={`/dashboard/properties/detail/${property.propertyId}`}
+                        href={`/properties/${property.propertyId}`}
                       >
                         <Button variant="outline" size="sm" className="bg-gradient-to-r from-emerald-50 to-green-50 hover:from-emerald-100 hover:to-green-100 text-emerald-700 border-emerald-200 hover:border-emerald-300 shadow-sm font-medium transition-all duration-200 hover:shadow-md">
                           <Eye className="h-4 w-4 mr-1" />

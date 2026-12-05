@@ -1,6 +1,6 @@
 from .utils import generate_random_password
 from django.db import models
-from datetime import datetime
+from django.utils import timezone
 from django.core.mail import send_mail
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
@@ -41,7 +41,7 @@ class Realtor(models.Model):
     # System fields
     is_mvp = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
-    hire_date = models.DateTimeField(default=datetime.now, blank=True)
+    hire_date = models.DateTimeField(default=timezone.now, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):

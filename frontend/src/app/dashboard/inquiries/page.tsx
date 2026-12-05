@@ -1,456 +1,308 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import { useAuth } from '@/contexts/AuthContext';
+import { contactsAPI } from '@/lib/api';
+import { Contact } from '@/types';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import {
-  MessageSquare,
-  Search,
-  Filter,
-  Mail,
-  Phone,
-  User,
-  MapPin,
-  Calendar,
-  Clock,
-  Star,
-  Eye,
-  Archive,
-  Reply,
-  MoreHorizontal,
-  Building2
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import InstantLoadingLink from '@/components/ui/InstantLoadingLink';
+import { AlertCircle, Building2, Mail, MessageSquare, Phone, RefreshCw } from 'lucide-react';
 
-interface Inquiry {
-  id: string;
-  propertyId: string;
-  propertyTitle: string;
-  propertyAddress: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  message: string;
-  status: 'new' | 'read' | 'responded' | 'archived';
-  priority: 'low' | 'medium' | 'high';
-  date: string;
-  lastResponse?: string;
-  responseCount: number;
+const PAGE_SIZE = 12;
+
+const statusOptions = [
+  { value: 'new', label: 'New' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'closed', label: 'Closed' },
+] as const;
+
+function getErrorMessage(error: unknown): string {
+  if (axios.isAxiosError<{ detail?: string; message?: string; error?: string }>(error)) {
+    return error.response?.data?.detail
+      || error.response?.data?.message
+      || error.response?.data?.error
+      || error.message
+      || 'The inquiry request failed. Please try again.';
+  }
+  return error instanceof Error ? error.message : 'The inquiry request failed. Please try again.';
+}
+
+function formatDate(value?: string): string {
+  if (!value) return 'Date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  return date.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export default function InquiriesPage() {
-  const { user, isAuthenticated, role } = useAuth();
+  const { isAuthenticated, user, loading: authLoading } = useAuth();
+  const canManageContacts = user?.is_staff === true;
   const router = useRouter();
-  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [filterPriority, setFilterPriority] = useState<string>('all');
-  const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
-  const [responseText, setResponseText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(1);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadContacts = useCallback(async () => {
+    if (authLoading) return;
     if (!isAuthenticated) {
-      router.push('/auth/login');
+      router.replace('/auth/login');
       return;
     }
-    loadInquiries();
-  }, [isAuthenticated, router]);
+    if (!canManageContacts) {
+      setContacts([]);
+      setCount(0);
+      setLoading(false);
+      return;
+    }
 
-  const loadInquiries = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      // Simulate API call with mock data
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const mockInquiries: Inquiry[] = [
-        {
-          id: '1',
-          propertyId: 'prop_001',
-          propertyTitle: 'Modern Downtown Condo',
-          propertyAddress: '123 Main St, Downtown',
-          customerName: 'Sarah Johnson',
-          customerEmail: 'Opeyemib117@gmail.com',
-          customerPhone: '+234 907 661 4145',
-          message: 'Hi, I\'m interested in scheduling a viewing for this property. Is it available this weekend?',
-          status: 'new',
-          priority: 'high',
-          date: '2024-01-15T10:30:00Z',
-          responseCount: 0
-        },
-        {
-          id: '2',
-          propertyId: 'prop_002',
-          propertyTitle: 'Spacious Family Home',
-          propertyAddress: '456 Oak Ave, Suburbs',
-          customerName: 'Michael Chen',
-          customerEmail: 'Opeyemib117@gmail.com',
-          customerPhone: '+234 907 661 4145',
-          message: 'What are the monthly HOA fees for this property? Also, are pets allowed?',
-          status: 'responded',
-          priority: 'medium',
-          date: '2024-01-14T14:45:00Z',
-          lastResponse: '2024-01-14T16:20:00Z',
-          responseCount: 2
-        },
-        {
-          id: '3',
-          propertyId: 'prop_003',
-          propertyTitle: 'Luxury Penthouse',
-          propertyAddress: '789 Sky Tower, Upper East',
-          customerName: 'Emily Rodriguez',
-          customerEmail: 'Opeyemib117@gmail.com',
-          customerPhone: '+234 907 661 4145',
-          message: 'I would like to make an offer on this property. Please contact me to discuss the terms.',
-          status: 'read',
-          priority: 'high',
-          date: '2024-01-13T09:15:00Z',
-          responseCount: 1
-        },
-        {
-          id: '4',
-          propertyId: 'prop_004',
-          propertyTitle: 'Cozy Starter Home',
-          propertyAddress: '321 Pine St, Midtown',
-          customerName: 'David Wilson',
-          customerEmail: 'Opeyemib117@gmail.com',
-          customerPhone: '+234 907 661 4145',
-          message: 'Can you provide more information about the neighborhood and nearby schools?',
-          status: 'archived',
-          priority: 'low',
-          date: '2024-01-12T11:00:00Z',
-          lastResponse: '2024-01-12T15:30:00Z',
-          responseCount: 3
-        },
-        {
-          id: '5',
-          propertyId: 'prop_005',
-          propertyTitle: 'Investment Property',
-          propertyAddress: '654 Commerce Blvd, Business District',
-          customerName: 'Lisa Thompson',
-          customerEmail: 'Opeyemib117@gmail.com',
-          customerPhone: '+234 907 661 4145',
-          message: 'What is the current rental yield on this property? I\'m considering it as an investment.',
-          status: 'new',
-          priority: 'medium',
-          date: '2024-01-11T16:20:00Z',
-          responseCount: 0
-        }
-      ];
-
-      setInquiries(mockInquiries);
-    } catch (error) {
-      console.error('Error loading inquiries:', error);
+      const response = await contactsAPI.getContacts({
+        ...(status !== 'all' ? { status } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        page,
+      });
+      setContacts(response.results);
+      setCount(response.count);
+    } catch (requestError) {
+      console.error('Failed to load inquiry contacts:', requestError);
+      setError(getErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
-  };
+  }, [authLoading, isAuthenticated, router, canManageContacts, status, debouncedSearch, page]);
 
-  const filteredInquiries = inquiries.filter(inquiry => {
-    const matchesSearch = searchTerm === '' || 
-      inquiry.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      inquiry.propertyTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      inquiry.message.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesStatus = filterStatus === 'all' || inquiry.status === filterStatus;
-    const matchesPriority = filterPriority === 'all' || inquiry.priority === filterPriority;
-    
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
+  useEffect(() => {
+    void loadContacts();
+  }, [loadContacts, reload]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'new': return 'bg-blue-100 text-blue-800';
-      case 'read': return 'bg-yellow-100 text-yellow-800';
-      case 'responded': return 'bg-green-100 text-green-800';
-      case 'archived': return 'bg-gray-100 text-gray-800';
-      default: return 'bg-gray-100 text-gray-800';
+  const updateContactStatus = async (contact: Contact, nextStatus: string) => {
+    const contactId = Number(contact.id);
+    if (!Number.isSafeInteger(contactId) || contactId <= 0) {
+      setError('This inquiry has an invalid record ID and cannot be updated.');
+      return;
     }
-  };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'bg-red-100 text-red-800';
-      case 'medium': return 'bg-yellow-100 text-yellow-800';
-      case 'low': return 'bg-green-100 text-green-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  const handleStatusUpdate = (inquiryId: string, newStatus: Inquiry['status']) => {
-    setInquiries(prev => prev.map(inquiry => 
-      inquiry.id === inquiryId ? { ...inquiry, status: newStatus } : inquiry
-    ));
-  };
-
-  const handleSendResponse = async () => {
-    if (!selectedInquiry || !responseText.trim()) return;
-
+    setUpdatingId(String(contact.id));
+    setError(null);
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Update inquiry status
-      handleStatusUpdate(selectedInquiry.id, 'responded');
-      setResponseText('');
-      setSelectedInquiry(null);
-    } catch (error) {
-      console.error('Error sending response:', error);
+      await contactsAPI.updateContact(contactId, { status: nextStatus });
+      const statusLabel = statusOptions.find(option => option.value === nextStatus)?.label;
+      setContacts(previous => previous.map(item =>
+        item.id === contact.id
+          ? { ...item, status: nextStatus, status_display: statusLabel }
+          : item
+      ));
+    } catch (requestError) {
+      console.error('Failed to update inquiry status:', requestError);
+      setError(getErrorMessage(requestError));
+    } finally {
+      setUpdatingId(null);
     }
   };
 
-  if (!isAuthenticated) {
-    return null;
-  }
+  const setStatusFilter = (value: string) => {
+    setPage(1);
+    setStatus(value);
+  };
 
-  if (loading) {
+  const setSearchFilter = (value: string) => {
+    setPage(1);
+    setSearch(value);
+  };
+
+  if (authLoading) {
     return (
       <DashboardLayout>
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-        </div>
+        <p className="p-8 text-center text-gray-600" role="status">Loading your account…</p>
       </DashboardLayout>
     );
   }
 
+  if (!isAuthenticated) return null;
+
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <MessageSquare className="h-6 w-6 text-blue-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Inquiries</h1>
-              <p className="text-gray-600">Manage customer inquiries and messages</p>
-            </div>
+      <main className="space-y-6">
+        <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Inquiries</h1>
+            <p className="text-gray-700">
+              {canManageContacts
+                ? 'Review contact and property inquiries submitted to XlideLand.'
+                : 'The shared inquiry inbox is available to staff administrators. Your account cannot view customer contact records.'}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="text-sm">
-              {filteredInquiries.filter(i => i.status === 'new').length} New
-            </Badge>
-            <Badge variant="outline" className="text-sm">
-              {filteredInquiries.length} Total
-            </Badge>
-          </div>
-        </div>
+          {canManageContacts && !loading && !error && (
+            <p className="text-sm text-gray-700" aria-live="polite">
+              {count} {count === 1 ? 'inquiry' : 'inquiries'}
+            </p>
+          )}
+        </header>
 
-        {/* Filters */}
-        <div className="bg-white rounded-lg shadow-sm border p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <Input
-                  placeholder="Search inquiries..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
+        {canManageContacts ? (
+          <>
+            <div className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 sm:flex-row">
+              <label className="flex-1">
+                <span className="sr-only">Search inquiries</span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={event => setSearchFilter(event.target.value)}
+                  placeholder="Search by name or email"
+                  className="min-h-11 w-full rounded-md border border-gray-300 px-3 text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800"
                 />
+              </label>
+              <label>
+                <span className="sr-only">Filter by inquiry status</span>
+                <select
+                  value={status}
+                  onChange={event => setStatusFilter(event.target.value)}
+                  className="min-h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-gray-900 sm:w-48"
+                >
+                  <option value="all">All statuses</option>
+                  {statusOptions.map(option => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-red-900" role="alert">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <div className="flex-1">
+                  <p>{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReload(value => value + 1)}
+                    className="mt-2 inline-flex items-center gap-2 font-semibold underline underline-offset-2"
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    Try again
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex gap-3">
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="all">All Status</option>
-                <option value="new">New</option>
-                <option value="read">Read</option>
-                <option value="responded">Responded</option>
-                <option value="archived">Archived</option>
-              </select>
-              <select
-                value={filterPriority}
-                onChange={(e) => setFilterPriority(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="all">All Priority</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-            </div>
-          </div>
-        </div>
+            )}
 
-        {/* Inquiries List */}
-        <div className="bg-white rounded-lg shadow-sm border">
-          {filteredInquiries.length === 0 ? (
-            <div className="p-8 text-center">
-              <MessageSquare className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No inquiries found</h3>
-              <p className="text-gray-600">
-                {searchTerm || filterStatus !== 'all' || filterPriority !== 'all' 
-                  ? 'Try adjusting your filters to see more results.'
-                  : 'Customer inquiries will appear here when they contact you about properties.'
-                }
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-200">
-              {filteredInquiries.map((inquiry) => (
-                <div key={inquiry.id} className="p-6 hover:bg-gray-50 transition-colors">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1 space-y-3">
-                      {/* Header */}
-                      <div className="flex items-center gap-3">
-                        <Badge className={getStatusColor(inquiry.status)}>
-                          {inquiry.status}
-                        </Badge>
-                        <Badge className={getPriorityColor(inquiry.priority)}>
-                          {inquiry.priority} priority
-                        </Badge>
-                        <span className="text-sm text-gray-500 flex items-center gap-1">
-                          <Clock className="h-4 w-4" />
-                          {formatDate(inquiry.date)}
-                        </span>
+            <section className="space-y-3" aria-label="Inquiry records" aria-busy={loading}>
+              {loading ? (
+                <p className="rounded-lg border border-gray-200 bg-white p-8 text-center text-gray-700" role="status">
+                  Loading inquiries…
+                </p>
+              ) : !error && contacts.length === 0 ? (
+                <div className="rounded-lg border border-gray-200 bg-white p-8 text-center">
+                  <MessageSquare className="mx-auto mb-3 h-10 w-10 text-gray-500" aria-hidden="true" />
+                  <h2 className="font-semibold text-gray-900">No inquiries found</h2>
+                  <p className="mt-1 text-gray-700">
+                    {search || status !== 'all'
+                      ? 'Try a different search or status filter.'
+                      : 'Submitted inquiries will appear here. No sample records are used.'}
+                  </p>
+                </div>
+              ) : !error ? (
+                contacts.map(contact => (
+                  <article key={contact.id} className="space-y-3 rounded-lg border border-gray-200 bg-white p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-lg font-semibold text-gray-900">{contact.subject || contact.name}</h2>
+                        <p className="text-sm text-gray-700">
+                          {contact.contact_type_display || contact.contact_type || 'Inquiry'} · {formatDate(contact.contact_date)}
+                        </p>
                       </div>
-
-                      {/* Property Info */}
-                      <div className="flex items-center gap-2 text-sm">
-                        <Building2 className="h-4 w-4 text-gray-400" />
-                        <InstantLoadingLink
-                          href={`/dashboard/properties/detail/${inquiry.propertyId}`}
-                          className="font-medium text-blue-600 hover:text-blue-800"
+                      <label className="flex items-center gap-2 text-sm text-gray-800">
+                        <span>Status</span>
+                        <select
+                          aria-label={`Update status for ${contact.name}'s inquiry`}
+                          value={contact.status || 'new'}
+                          disabled={updatingId === String(contact.id)}
+                          onChange={event => void updateContactStatus(contact, event.target.value)}
+                          className="min-h-10 rounded-md border border-gray-300 bg-white px-2"
                         >
-                          {inquiry.propertyTitle}
-                        </InstantLoadingLink>
-                        <span className="text-gray-500">•</span>
-                        <span className="text-gray-600">{inquiry.propertyAddress}</span>
-                      </div>
+                          {statusOptions.map(option => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
 
-                      {/* Customer Info */}
-                      <div className="flex items-center gap-4 text-sm text-gray-600">
-                        <div className="flex items-center gap-1">
-                          <User className="h-4 w-4" />
-                          <span className="font-medium">{inquiry.customerName}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Mail className="h-4 w-4" />
-                          <span>{inquiry.customerEmail}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Phone className="h-4 w-4" />
-                          <span>{inquiry.customerPhone}</span>
-                        </div>
-                      </div>
-
-                      {/* Message */}
-                      <div className="bg-gray-50 rounded-lg p-3">
-                        <p className="text-gray-700">{inquiry.message}</p>
-                      </div>
-
-                      {/* Response Info */}
-                      {inquiry.responseCount > 0 && (
-                        <div className="text-sm text-gray-500">
-                          {inquiry.responseCount} response(s) • Last: {inquiry.lastResponse && formatDate(inquiry.lastResponse)}
-                        </div>
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                      <a className="inline-flex items-center gap-2 text-green-900 underline underline-offset-2" href={`mailto:${contact.email}`}>
+                        <Mail className="h-4 w-4" aria-hidden="true" />
+                        {contact.email}
+                      </a>
+                      {contact.phone && (
+                        <a className="inline-flex items-center gap-2 text-green-900 underline underline-offset-2" href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>
+                          <Phone className="h-4 w-4" aria-hidden="true" />
+                          {contact.phone}
+                        </a>
                       )}
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex items-center gap-2 ml-4">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedInquiry(inquiry);
-                          if (inquiry.status === 'new') {
-                            handleStatusUpdate(inquiry.id, 'read');
-                          }
-                        }}
-                      >
-                        <Reply className="h-4 w-4 mr-1" />
-                        Reply
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleStatusUpdate(inquiry.id, 'archived')}
-                      >
-                        <Archive className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                    {contact.listing && (
+                      <p className="inline-flex items-center gap-2 text-sm text-gray-800">
+                        <Building2 className="h-4 w-4" aria-hidden="true" />
+                        {contact.listing}
+                      </p>
+                    )}
+                    {contact.message && (
+                      <p className="whitespace-pre-wrap rounded-md bg-gray-50 p-3 text-gray-900">{contact.message}</p>
+                    )}
+                  </article>
+                ))
+              ) : null}
+            </section>
 
-        {/* Response Modal */}
-        {selectedInquiry && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    Reply to {selectedInquiry.customerName}
-                  </h3>
-                  <button
-                    onClick={() => setSelectedInquiry(null)}
-                    className="text-gray-400 hover:text-gray-600"
-                  >
-                    ×
-                  </button>
-                </div>
-
-                {/* Original Message */}
-                <div className="bg-gray-50 rounded-lg p-4 mb-4">
-                  <p className="text-sm text-gray-600 mb-2">Original message:</p>
-                  <p className="text-gray-800">{selectedInquiry.message}</p>
-                </div>
-
-                {/* Response Textarea */}
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Your Response
-                  </label>
-                  <textarea
-                    value={responseText}
-                    onChange={(e) => setResponseText(e.target.value)}
-                    placeholder="Type your response here..."
-                    rows={6}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                {/* Actions */}
-                <div className="flex justify-end gap-3">
-                  <Button
-                    variant="outline"
-                    onClick={() => setSelectedInquiry(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleSendResponse}
-                    disabled={!responseText.trim()}
-                  >
-                    Send Response
-                  </Button>
-                </div>
-              </div>
-            </div>
+            {!loading && count > PAGE_SIZE && (
+              <nav className="flex items-center justify-between" aria-label="Inquiry pages">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage(current => Math.max(1, current - 1))}
+                  className="min-h-11 rounded-md border border-gray-300 px-4 font-medium text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-gray-700">
+                  Page {page} of {Math.ceil(count / PAGE_SIZE)}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= Math.ceil(count / PAGE_SIZE)}
+                  onClick={() => setPage(current => current + 1)}
+                  className="min-h-11 rounded-md border border-gray-300 px-4 font-medium text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+          </>
+        ) : (
+          <div className="rounded-lg border border-gray-200 bg-white p-8 text-center">
+            <MessageSquare className="mx-auto mb-3 h-10 w-10 text-gray-500" aria-hidden="true" />
+            <h2 className="font-semibold text-gray-900">Inbox access unavailable</h2>
+            <p className="mt-1 text-gray-700">
+              The current API does not provide a realtor-scoped inquiry inbox. Contact records are not shown to this account.
+            </p>
           </div>
         )}
-      </div>
+      </main>
     </DashboardLayout>
   );
 }

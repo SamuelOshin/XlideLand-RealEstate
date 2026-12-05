@@ -1,60 +1,44 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import SafeImage from '@/components/ui/SafeImage';
-import Link from 'next/link';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import Tooltip from '@/components/ui/tooltip';
 import InstantLoadingLink from '@/components/ui/InstantLoadingLink';
-import { 
-  Heart, 
-  Share2, 
-  MapPin, 
-  Bed, 
-  Bath, 
-  Square, 
+import { toast } from 'sonner';
+import {
+  MapPin,
+  Bed,
+  Bath,
+  Square,
   Calendar,
-  Eye,
   Phone,
   Mail,
   Car,
-  Wifi,
-  Shield,
-  Star
+  Heart,
+  Share2,
 } from 'lucide-react';
 import { Property } from '@/types';
+import { formatNaira } from '@/lib/currency';
+import { useSavedProperty } from '@/hooks/useSavedProperty';
 
 interface PropertyCardProps {
   property: Property;
   variant?: 'default' | 'featured' | 'compact';
-  showActions?: boolean;
+  viewMode?: 'grid' | 'list';
 }
 
-const PropertyCard: React.FC<PropertyCardProps> = ({ 
-  property, 
+const PropertyCard: React.FC<PropertyCardProps> = ({
+  property,
   variant = 'default',
-  showActions = true 
+  viewMode = 'grid',
 }) => {
-  const [isFavorited, setIsFavorited] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
-  
-  // Extract images from property data (no need for additional API calls)
-  const propertyImages = property.images || []; // Use the images array that's already populated
+  const saved = useSavedProperty(property.id);
+  const propertyImages = property.images || [];
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price);
-  };
-
-  const formatArea = (area: number) => {
-    return new Intl.NumberFormat('en-US').format(area);
-  };
+  const formatArea = (area: number) => new Intl.NumberFormat('en-NG').format(area);
 
   const isValidUrl = (string: string): boolean => {
     try {
@@ -66,226 +50,242 @@ const PropertyCard: React.FC<PropertyCardProps> = ({
   };
 
   const getImageUrl = () => {
-    // Use property images that are already included in the listings API response
     if (propertyImages && propertyImages.length > 0) {
-      const mainPhoto = propertyImages[0]; // First image is the main photo
+      const mainPhoto = propertyImages[0];
       if (mainPhoto && isValidUrl(mainPhoto)) {
         return mainPhoto;
       }
-    }
-
-    // Fallback for backward compatibility
-    if (property.images && property.images.length > 0) {
-      const photo = property.images[0];
-      
-      // If it's already a full URL, validate and return it
-      if (isValidUrl(photo)) {
-        return photo;
-      }
-      
-      // If it's a relative path, construct the full URL
-      if (!photo.startsWith('http')) {
+      if (mainPhoto && !mainPhoto.startsWith('http')) {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://127.0.0.1:8000';
-        const fullUrl = `${apiUrl}${photo.startsWith('/') ? '' : '/'}${photo}`;
+        const fullUrl = `${apiUrl}${mainPhoto.startsWith('/') ? '' : '/'}${mainPhoto}`;
         if (isValidUrl(fullUrl)) {
           return fullUrl;
         }
       }
     }
-
-    // Ultimate fallback to placeholder
     return '/img/mock-property/1.jpg';
+  };
+
+  const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const url = `${window.location.origin}/properties/${property.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: property.title,
+          text: `${property.title} on XlideLand`,
+          url,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied', { description: 'Share this property link anywhere.' });
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      toast.error("Couldn't copy link", { description: url });
+    }
   };
 
   const cardVariants = {
     default: 'w-full',
     featured: 'w-full lg:col-span-2',
-    compact: 'w-full max-w-sm'
+    compact: 'w-full max-w-sm',
   };
+
   const imageVariants = {
-    default: 'h-48 sm:h-56',
-    featured: 'h-48 lg:h-56', // Reduced from h-64 lg:h-80
-    compact: 'h-40'
-  };  return (
-    <Card className={`group overflow-hidden bg-white border border-gray-200 hover:border-green-300 transition-all duration-300 ease-out hover:shadow-xl will-change-transform h-full flex flex-col ${cardVariants[variant]}`}>
+    default: viewMode === 'list' ? 'h-56 md:h-auto md:w-72 lg:w-80 shrink-0' : 'h-48 sm:h-56',
+    featured: 'h-48 lg:h-56',
+    compact: 'h-40',
+  };
+
+  return (
+    <Card
+      className={`group overflow-hidden bg-white border border-gray-200 hover:border-green-300 transition-all duration-300 ease-out hover:shadow-xl will-change-transform h-full flex ${
+        viewMode === 'list' ? 'flex-col md:flex-row' : 'flex-col'
+      } ${cardVariants[variant]}`}
+    >
       {/* Image Container */}
-      <div className={`relative overflow-hidden bg-gray-100 ${imageVariants[variant]}`}>          
-        <SafeImage
-          src={getImageUrl()}
-          alt={property.title}
-          fill
-          className={`object-cover transition-transform duration-500 ease-out group-hover:scale-105 will-change-transform ${
-            imageLoaded ? 'opacity-100' : 'opacity-0'
-          }`}
-          onLoad={() => {
-            setImageLoaded(true);
-          }}
-          onError={() => {
-            setImageLoaded(true);
-          }}
-          fallbackSrc="/img/mock-property/1.jpg"
-        />
-          {/* Loading placeholder */}
+      <div className={`relative overflow-hidden bg-gray-100 ${imageVariants[variant]}`}>
+        <InstantLoadingLink href={`/properties/${property.id}`} className="block h-full w-full">
+          <SafeImage
+            src={getImageUrl()}
+            alt={property.title}
+            fill
+            className={`object-cover transition-transform duration-500 ease-out group-hover:scale-105 will-change-transform ${
+              imageLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+            onLoad={() => setImageLoaded(true)}
+            onError={() => setImageLoaded(true)}
+            fallbackSrc="/img/mock-property/1.jpg"
+          />
+        </InstantLoadingLink>
+
         {!imageLoaded && (
           <div className="absolute inset-0 bg-gradient-to-br from-green-50 to-green-100 animate-pulse flex items-center justify-center">
-            <div className="w-12 h-12 bg-green-200 rounded-lg"></div>
+            <div className="w-12 h-12 bg-green-200 rounded-lg" />
           </div>
-        )}        
-        {/* Overlay Actions */}
-        {showActions && (
-          <div className="absolute top-3 right-3 flex space-x-2 opacity-0 group-hover:opacity-100 transition-all duration-500 ease-out transform translate-y-2 group-hover:translate-y-0">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="p-2 h-auto bg-white/95 hover:bg-white shadow-lg hover:shadow-xl transition-all duration-300 backdrop-blur-sm"
-              onClick={(e) => {
-                e.preventDefault();
-                setIsFavorited(!isFavorited);
-              }}
-            >
-              <Heart className={`h-4 w-4 transition-colors duration-300 ${isFavorited ? 'fill-green-500 text-green-500' : 'text-gray-600 hover:text-green-500'}`} />
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="p-2 h-auto bg-white/95 hover:bg-white shadow-lg hover:shadow-xl transition-all duration-300 backdrop-blur-sm"
-              onClick={(e) => {
-                e.preventDefault();
-                // Handle share functionality
-              }}
-            >
-              <Share2 className="h-4 w-4 text-gray-600 hover:text-green-500 transition-colors duration-300" />
-            </Button>
-          </div>
-        )}        {/* Status Badges */}
-        <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-          <Badge className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-medium shadow-lg">
-            {property.isActive ? 'For Sale' : 'Draft'}
+        )}
+
+        {/* Status Badges */}
+        <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap gap-2">
+          <Badge className="bg-green-800 text-white font-medium shadow-lg">
+            For {property.listing_type === 'rent' ? 'rent' : 'sale'}
           </Badge>
           {property.isFeatured && (
-            <Badge className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-medium shadow-lg">
-              <Star className="h-3 w-3 mr-1" />
+            <Badge className="border border-amber-300 bg-amber-100 font-medium text-amber-950 shadow-sm">
               Featured
             </Badge>
           )}
         </div>
 
+        {/* Quick Save & Share Actions */}
+        <div className="absolute top-3 right-3 flex gap-2">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              saved.toggle();
+            }}
+            disabled={saved.isBusy}
+            aria-label={saved.isSaved ? `Remove ${property.title} from saved` : `Save ${property.title}`}
+            aria-pressed={saved.isSaved}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md backdrop-blur-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-800"
+          >
+            <Heart
+              className={`h-4 w-4 ${saved.isSaved ? 'fill-red-600 text-red-600' : 'text-gray-700'}`}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label={`Share ${property.title}`}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md backdrop-blur-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-800"
+          >
+            <Share2 className="h-4 w-4 text-gray-700" aria-hidden="true" />
+          </button>
+        </div>
+
         {/* Price */}
-        <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-sm rounded-lg px-3 py-2 shadow-lg">          
+        <div className="pointer-events-none absolute bottom-3 left-3 bg-white/95 backdrop-blur-sm rounded-lg px-3 py-2 shadow-lg">
           <div className="text-lg lg:text-xl font-bold text-gray-900">
-            {formatPrice(property.price)}
-          </div>          
+            {formatNaira(property.price)}
+          </div>
           {property.listing_type === 'rent' && (
             <div className="text-xs text-gray-500">/month</div>
           )}
-        </div>        
-        {/* Quick View */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-end justify-center pb-6">
-          <Button 
-            variant="secondary" 
-            className="bg-white/95 hover:bg-white text-gray-900 shadow-lg transform translate-y-4 group-hover:translate-y-0 transition-all duration-300 border-0"
-          >
-            <Eye className="h-4 w-4 mr-2" />
-            Quick View
-          </Button>
         </div>
-      </div>      
+      </div>
+
       {/* Content */}
-      <CardContent className="p-3 lg:p-4 flex-1 flex flex-col"> 
-        {/* Added flex properties */}{/* Title & Location */}
-        <div className="space-y-1 mb-3"> {/* Reduced spacing */}
+      <CardContent className="p-4 lg:p-5 flex-1 flex flex-col">
+        <div className="space-y-1 mb-3">
           <InstantLoadingLink href={`/properties/${property.id}`}>
-            <h3 className="font-semibold text-lg lg:text-xl text-gray-900 group-hover:text-green-600 transition-colors duration-300 line-clamp-2">
+            <h3 className="font-semibold text-lg lg:text-xl text-gray-900 group-hover:text-green-700 transition-colors duration-300 line-clamp-2">
               {property.title}
             </h3>
-          </InstantLoadingLink>          <div className="flex items-center text-gray-500 text-sm">
-            <MapPin className="h-4 w-4 mr-1 text-green-500" />
+          </InstantLoadingLink>
+          <div className="flex items-center text-gray-500 text-sm">
+            <MapPin className="h-4 w-4 mr-1 shrink-0 text-green-800" aria-hidden="true" />
             <span className="line-clamp-1">
-              {property.location.address}, {property.location.city}, {property.location.state} {property.location.zipCode}
+              {property.location.address}, {property.location.city}, {property.location.state}{' '}
+              {property.location.zipCode}
             </span>
           </div>
-        </div>        
+        </div>
+
         {/* Property Details */}
-        <div className="grid grid-cols-3 gap-4 mb-3 text-sm"> {/* Reduced margin */}
+        <div className="grid grid-cols-3 gap-4 mb-3 text-sm">
           <div className="flex items-center space-x-2">
-            <Bed className="h-4 w-4 text-green-500" />
-            <span className="text-gray-600">{property.bedrooms} Bed{property.bedrooms !== 1 ? 's' : ''}</span>
+            <Bed className="h-4 w-4 text-green-800" aria-hidden="true" />
+            <span className="text-gray-600">
+              {property.bedrooms} Bed{property.bedrooms !== 1 ? 's' : ''}
+            </span>
           </div>
           <div className="flex items-center space-x-2">
-            <Bath className="h-4 w-4 text-green-500" />
-            <span className="text-gray-600">{property.bathrooms} Bath{property.bathrooms !== 1 ? 's' : ''}</span>
-          </div>          <div className="flex items-center space-x-2">
-            <Square className="h-4 w-4 text-green-500" />
+            <Bath className="h-4 w-4 text-green-800" aria-hidden="true" />
+            <span className="text-gray-600">
+              {property.bathrooms} Bath{property.bathrooms !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Square className="h-4 w-4 text-green-800" aria-hidden="true" />
             <span className="text-gray-600">{formatArea(property.area)} sqft</span>
           </div>
-        </div>        
-        {/* Amenities Preview */}
-        <div className="flex items-center space-x-3 mb-3 text-gray-500"> 
-          {/* Reduced margin */}          {property.features?.some(feature => feature.name === 'Garage') && (
-            <div className="flex items-center space-x-1">
-              <Car className="h-4 w-4" />
-              <span className="text-xs">Garage</span>
-            </div>
-          )}
-          <div className="flex items-center space-x-1">
-            <Wifi className="h-4 w-4" />
-            <span className="text-xs">WiFi</span>
+        </div>
+
+        {property.features?.length > 0 && (
+          <div className="mb-3 flex items-center gap-2 text-sm text-gray-700">
+            <Car className="h-4 w-4 shrink-0 text-green-800" aria-hidden="true" />
+            <span className="line-clamp-1">
+              {property.features.slice(0, 2).map((feature) => feature.name).join(' · ')}
+            </span>
           </div>
-          <div className="flex items-center space-x-1">
-            <Shield className="h-4 w-4" />
-            <span className="text-xs">Secure</span>
-          </div>
-        </div>        
-        {/* Description Preview */}
-        <div className="mb-3 flex-1"> {/* Added flex-1 to push footer down */}
-          <Tooltip 
-            content={property.description} 
-            position="top" 
-            delay={300}
-            className="w-full"
-          >
-            <p className="text-gray-600 text-sm line-clamp-1 leading-5 h-5 overflow-hidden cursor-help"> {/* Added cursor-help */}
+        )}
+
+        <div className="mb-3 flex-1">
+          <Tooltip content={property.description} position="top" delay={300} className="w-full">
+            <p
+              className={`text-gray-600 text-sm leading-5 cursor-help ${
+                viewMode === 'list' ? 'line-clamp-2' : 'line-clamp-1 h-5 overflow-hidden'
+              }`}
+            >
               {property.description}
             </p>
           </Tooltip>
         </div>
+
         {/* Agent Info & Actions */}
-        <div className="mt-auto"> 
-          {/* Push to bottom */}
-          <div className="flex items-center justify-between pt-3 border-t border-gray-100"> {/* Reduced padding */}
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-green-600 rounded-full flex items-center justify-center text-white text-sm font-medium">
-              {property.realtor?.name?.[0] || 'A'}
+        <div className="mt-auto">
+          <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+            <div className="flex items-center space-x-2">
+              <div className="w-8 h-8 bg-gradient-to-br from-green-600 to-green-700 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                {property.realtor?.name?.[0] || 'X'}
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-900">
+                  {property.realtor?.name || 'XlideLand Team'}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {property.realtor?.title || 'Listing advisor'}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-medium text-gray-900">
-                {property.realtor?.name || 'Agent'}
-              </p>
-              <p className="text-xs text-gray-500">
-                {property.realtor?.email || 'Real Estate Agent'}
-              </p>
+
+            <div className="flex gap-2">
+              {property.realtor?.phone && (
+                <a
+                  href={`tel:${property.realtor.phone.replace(/[^\d+]/g, '')}`}
+                  aria-label={`Call ${property.realtor.name || 'the listing agent'}`}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-300 text-green-900 hover:bg-green-50"
+                >
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
+              {property.realtor?.email && (
+                <a
+                  href={`mailto:${property.realtor.email}`}
+                  aria-label={`Email ${property.realtor.name || 'the listing agent'}`}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-300 text-green-900 hover:bg-green-50"
+                >
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
 
-          <div className="flex space-x-2">
-            <Button size="sm" variant="outline" className="p-2 h-auto hover:border-green-300 hover:text-green-600">
-              <Phone className="h-4 w-4" />
-            </Button>
-            <Button size="sm" variant="outline" className="p-2 h-auto hover:border-green-300 hover:text-green-600">
-              <Mail className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>                  {/* Additional Info */}
-          <div className="flex items-center justify-between mt-2 text-xs text-gray-500"> {/* Reduced margin */}
+          <div className="flex items-center justify-between mt-2 text-xs text-gray-500">
             <div className="flex items-center space-x-1">
-              <Calendar className="h-3 w-3" />
-              <span>Listed {new Date(property.createdAt).toLocaleDateString()}</span>
+              <Calendar className="h-3 w-3" aria-hidden="true" />
+              <span>Listed {new Date(property.createdAt).toLocaleDateString('en-NG')}</span>
             </div>
             <div className="text-right">
               <span>ID: #{property.id}</span>
             </div>
           </div>
-        </div> {/* Close mt-auto div */}
+        </div>
       </CardContent>
     </Card>
   );

@@ -227,9 +227,6 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_PRELOAD = True
 
-# Email Settings (for development)
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-
 # Logging
 LOGGING = {
     'version': 1,
@@ -290,12 +287,23 @@ if not DEBUG and not GOOGLE_OAUTH2_CLIENT_ID:
     raise RuntimeError('GOOGLE_OAUTH2_CLIENT_ID environment variable is required in production')
 
 # Email Configuration
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
-EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
-EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() == 'true'
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
+email_backend = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+email_options = {}
+if email_backend == 'django.core.mail.backends.smtp.EmailBackend':
+    email_options = {
+        'host': os.getenv('EMAIL_HOST', 'smtp.gmail.com'),
+        'port': int(os.getenv('EMAIL_PORT', '587')),
+        'use_tls': os.getenv('EMAIL_USE_TLS', 'True').lower() == 'true',
+        'username': os.getenv('EMAIL_HOST_USER'),
+        'password': os.getenv('EMAIL_HOST_PASSWORD'),
+    }
+
+MAILERS = {
+    'default': {
+        'BACKEND': email_backend,
+        'OPTIONS': email_options,
+    },
+}
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'XlideLand <noreply@xlideland.com>')
 ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'Opeyemib117@gmail.com')
 

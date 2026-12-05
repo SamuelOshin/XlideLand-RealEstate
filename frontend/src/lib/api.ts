@@ -5,11 +5,11 @@ import {
   UserAnalytics, LoginCredentials, RegisterData, TokenResponse, 
   PasswordChangeData, TourCreateData, ConversationCreateData, 
   MessageSendData, PropertyAlertCreateData, Listing, Contact, 
-  ContactFormData, ContactStats
+  ContactFormData, ContactStats, PaginatedResponse
 } from '@/types'
 
 // API Base URL - Read from environment variable or use default
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/api\/?$/, '')
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/api\/?$/, '')
 
 
 export const api = axios.create({
@@ -240,15 +240,28 @@ export const userProfileAPI = {
   },
 }
 
+// The backend returns the saved listing as `listing`; existing screens read `property`.
+const normalizeFavorite = (favorite: any): UserFavorite => ({
+  ...favorite,
+  property: favorite.property ?? favorite.listing,
+})
+
 export const favoritesAPI = {
   getFavorites: async (): Promise<UserFavorite[]> => {
     const response = await api.get('/api/accounts/favorites/')
-    return response.data.results
+    return (response.data.results ?? response.data).map(normalizeFavorite)
   },
 
-  addFavorite: async (property_id: number): Promise<UserFavorite> => {
-    const response = await api.post('/api/accounts/favorites/', { property: property_id })
-    return response.data
+  /** The current user's favourite for one listing, or null if it isn't saved. */
+  getFavoriteForListing: async (listingId: number): Promise<UserFavorite | null> => {
+    const response = await api.get(`/api/accounts/favorites/?listing_id=${listingId}`)
+    const results = response.data.results ?? response.data
+    return results.length ? normalizeFavorite(results[0]) : null
+  },
+
+  addFavorite: async (listingId: number): Promise<UserFavorite> => {
+    const response = await api.post('/api/accounts/favorites/', { listing_id: listingId })
+    return normalizeFavorite(response.data)
   },
 
   removeFavorite: async (favoriteId: number): Promise<void> => {
@@ -281,21 +294,21 @@ export const toursAPI = {
 
 export const conversationsAPI = {
   getConversations: async (): Promise<Conversation[]> => {
-    const response = await api.get('/api/accounts/conversations/')
-    return response.data.results
+    const response = await api.get<PaginatedResponse<Conversation> | Conversation[]>('/api/accounts/conversations/')
+    return Array.isArray(response.data) ? response.data : response.data.results
   },
 
-  getConversation: async (conversationId: number): Promise<Conversation> => {
+  getConversation: async (conversationId: string | number): Promise<Conversation> => {
     const response = await api.get(`/api/accounts/conversations/${conversationId}/`)
     return response.data
   },
 
-  getMessages: async (conversationId: number): Promise<Message[]> => {
+  getMessages: async (conversationId: string | number): Promise<Message[]> => {
     const response = await api.get(`/api/accounts/conversations/${conversationId}/messages/`)
     return response.data
   },
 
-  sendMessage: async (conversationId: number, data: MessageSendData): Promise<Message> => {
+  sendMessage: async (conversationId: string | number, data: MessageSendData): Promise<Message> => {
     const response = await api.post(`/api/accounts/conversations/${conversationId}/send_message/`, data)
     return response.data
   },
@@ -450,18 +463,20 @@ export const utilityAPI = {
 
 // =================== LISTINGS/PROPERTIES API ===================
 
+const LISTING_REQUEST_TIMEOUT = 20000;
+
 export const listingsAPI = {
   // Get all listings with optional filters
   getListings: async (params?: any): Promise<{ results: Listing[]; count: number }> => {
     const queryParams = new URLSearchParams(params).toString()
-    const response = await api.get(`/api/listings/?${queryParams}`)
+    const response = await api.get(`/api/listings/?${queryParams}`, { timeout: LISTING_REQUEST_TIMEOUT })
     return response.data
   },
 
   // Get featured listings with pagination
   getFeaturedListings: async (params?: any): Promise<{ results: Listing[]; count: number; pagination?: any }> => {
     const queryParams = params ? new URLSearchParams(params).toString() : ''
-    const response = await api.get(`/api/listings/featured/?${queryParams}`)
+    const response = await api.get(`/api/listings/featured/?${queryParams}`, { timeout: LISTING_REQUEST_TIMEOUT })
     return response.data
   },
 
@@ -473,14 +488,14 @@ export const listingsAPI = {
 
   // Get single listing by ID
   getListing: async (listingId: number): Promise<Listing> => {
-    const response = await api.get(`/api/listings/${listingId}/`)
+    const response = await api.get(`/api/listings/${listingId}/`, { timeout: LISTING_REQUEST_TIMEOUT })
     return response.data
   },
 
   // Search listings with filters and pagination
   searchListings: async (searchParams: any): Promise<{ results: Listing[]; count: number; pagination?: any }> => {
     const queryParams = new URLSearchParams(searchParams).toString()
-    const response = await api.get(`/api/listings/search/?${queryParams}`)
+    const response = await api.get(`/api/listings/search/?${queryParams}`, { timeout: LISTING_REQUEST_TIMEOUT })
     return response.data
   },
 
@@ -547,7 +562,7 @@ export const contactsAPI = {
     return response.data
   },
 
-  // Get all contacts (authenticated users only - admin/staff)
+  // Get all contacts (staff administrators only)
   getContacts: async (params?: {
     status?: string
     contact_type?: string
@@ -560,7 +575,7 @@ export const contactsAPI = {
     return response.data
   },
 
-  // Get a specific contact by ID (authenticated users only)
+  // Get a specific contact by ID (staff administrators only)
   getContact: async (contactId: number): Promise<Contact> => {
     const response = await api.get(`/api/contacts/${contactId}/`)
     return response.data

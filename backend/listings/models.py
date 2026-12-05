@@ -1,6 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
-from datetime import datetime
+from django.utils import timezone
 from realtors.models import Realtor
 
 class PropertyCategory(models.Model):
@@ -106,7 +106,7 @@ class Listing(models.Model):
     # Status and Metadata
     is_published = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
-    list_date = models.DateTimeField(default=datetime.now, blank=True)
+    list_date = models.DateTimeField(default=timezone.now, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:

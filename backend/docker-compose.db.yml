@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: xlideland
+      POSTGRES_USER: xlideland
+      POSTGRES_PASSWORD: ${XLIDELAND_DB_PASSWORD:?Set XLIDELAND_DB_PASSWORD in backend/.env.local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - xlideland_postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xlideland -d xlideland"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  xlideland_postgres_data:

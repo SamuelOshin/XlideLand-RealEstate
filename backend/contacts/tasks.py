@@ -1,9 +1,13 @@
 """
 Celery tasks for asynchronous notification processing
 """
+import logging
+from datetime import timedelta
+
 from celery import shared_task
 from django.apps import apps
-import logging
+from django.conf import settings
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -133,10 +137,8 @@ def cleanup_old_contact_notifications():
     This can be scheduled to run daily to maintain database performance
     """
     try:
-        from datetime import datetime, timedelta
-        
         # Remove notification logs older than 90 days
-        cutoff_date = datetime.now() - timedelta(days=90)
+        cutoff_date = timezone.now() - timedelta(days=90)
         
         # If you add a NotificationLog model later, clean it up here
         # NotificationLog.objects.filter(created_at__lt=cutoff_date).delete()
@@ -156,10 +158,10 @@ def test_notification_system():
     Useful for monitoring and health checks
     """
     try:
-        from django.conf import settings
+        email_options = settings.MAILERS.get('default', {}).get('OPTIONS', {})
         
         test_results = {
-            'email_configured': bool(settings.EMAIL_HOST_USER),
+            'email_configured': bool(email_options.get('username')),
             'whatsapp_configured': bool(settings.WHATSAPP_BUSINESS_API_TOKEN),
             'notifications_enabled': settings.SEND_EMAIL_NOTIFICATIONS,
             'confirmations_enabled': settings.SEND_USER_CONFIRMATIONS,

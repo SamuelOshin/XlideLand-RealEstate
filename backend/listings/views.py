@@ -1,3 +1,5 @@
+import math
+
 from rest_framework import generics, filters, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, IsAdminUser
@@ -104,34 +106,53 @@ class ListingListAPIView(generics.ListAPIView):
     pagination_class = CustomPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['city', 'state', 'bedrooms', 'bathrooms', 'realtor', 'is_featured']
-    search_fields = ['title', 'description', 'address', 'city', 'state']
-    ordering_fields = ['price', 'list_date', 'sqft']
+    search_fields = ['title', 'description', 'address', 'city', 'state', 'neighborhood']
+    ordering_fields = ['price', 'list_date', 'sqft', 'bedrooms', 'is_featured']
     ordering = ['-list_date']
+
+    # Numeric range filters: query param -> ORM lookup.
+    RANGE_FILTERS = {
+        'min_price': 'price__gte',
+        'max_price': 'price__lte',
+        'min_sqft': 'sqft__gte',
+        'max_sqft': 'sqft__lte',
+        'min_bedrooms': 'bedrooms__gte',
+        'min_bathrooms': 'bathrooms__gte',
+    }
+
+    @staticmethod
+    def _parse_non_negative_number(raw):
+        """Return a non-negative float, or None for blank/invalid input.
+
+        Filters come from shareable URLs, so a malformed value is ignored
+        rather than raising a 500.
+        """
+        if raw is None or str(raw).strip() == '':
+            return None
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(value) or value < 0:
+            return None
+        return value
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        
-        # Custom filters
-        min_price = self.request.query_params.get('min_price')
-        max_price = self.request.query_params.get('max_price')
-        min_sqft = self.request.query_params.get('min_sqft')
-        max_sqft = self.request.query_params.get('max_sqft')
-        property_type = self.request.query_params.get('property_type')
-        listing_type = self.request.query_params.get('listing_type')
-        
-        if min_price:
-            queryset = queryset.filter(price__gte=min_price)
-        if max_price:
-            queryset = queryset.filter(price__lte=max_price)
-        if min_sqft:
-            queryset = queryset.filter(sqft__gte=min_sqft)
-        if max_sqft:
-            queryset = queryset.filter(sqft__lte=max_sqft)
+        params = self.request.query_params
+
+        for param, lookup in self.RANGE_FILTERS.items():
+            value = self._parse_non_negative_number(params.get(param))
+            if value is not None:
+                queryset = queryset.filter(**{lookup: value})
+
+        property_type = params.get('property_type')
+        listing_type = params.get('listing_type')
         if property_type:
             queryset = queryset.filter(property_type=property_type)
         if listing_type:
             queryset = queryset.filter(listing_type=listing_type)
-            
+
         return queryset
 
 

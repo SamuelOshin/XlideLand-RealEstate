@@ -83,12 +83,14 @@ class Command(BaseCommand):
         
         # Email settings
         self.stdout.write('\n📧 Email Configuration:')
-        self.stdout.write(f'  Backend: {getattr(settings, "EMAIL_BACKEND", "Not set")}')
-        self.stdout.write(f'  Host: {getattr(settings, "EMAIL_HOST", "Not set")}')
-        self.stdout.write(f'  Port: {getattr(settings, "EMAIL_PORT", "Not set")}')
-        self.stdout.write(f'  Use TLS: {getattr(settings, "EMAIL_USE_TLS", "Not set")}')
-        self.stdout.write(f'  User: {getattr(settings, "EMAIL_HOST_USER", "Not set")}')
-        self.stdout.write(f'  Password: {"Set" if getattr(settings, "EMAIL_HOST_PASSWORD", None) else "Not set"}')
+        mailer = settings.MAILERS.get('default', {})
+        email_options = mailer.get('OPTIONS', {})
+        self.stdout.write(f'  Backend: {mailer.get("BACKEND", "Not set")}')
+        self.stdout.write(f'  Host: {email_options.get("host", "Not set")}')
+        self.stdout.write(f'  Port: {email_options.get("port", "Not set")}')
+        self.stdout.write(f'  Use TLS: {email_options.get("use_tls", "Not set")}')
+        self.stdout.write(f'  User: {email_options.get("username", "Not set")}')
+        self.stdout.write(f'  Password: {"Set" if email_options.get("password") else "Not set"}')
         self.stdout.write(f'  From Email: {getattr(settings, "DEFAULT_FROM_EMAIL", "Not set")}')
         self.stdout.write(f'  Admin Email: {getattr(settings, "ADMIN_EMAIL", "Not set")}')
         

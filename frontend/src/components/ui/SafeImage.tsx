@@ -101,24 +101,39 @@ const SafeImage: React.FC<SafeImageProps> = ({
     );
   }
 
-  const imageProps: any = {
-    src: imageSrc,
-    alt,
-    className,
-    onLoad: handleLoad,
-    onError: handleError,
-    unoptimized: unoptimized || imageSrc.includes('vercel-storage.com'),
-  };
+  const isUnoptimized =
+    unoptimized ||
+    imageSrc.includes('vercel-storage.com') ||
+    imageSrc.startsWith('http://127.0.0.1') ||
+    imageSrc.startsWith('http://localhost');
 
   if (fill) {
-    imageProps.fill = true;
-    if (sizes) imageProps.sizes = sizes;
-  } else {
-    if (width) imageProps.width = width;
-    if (height) imageProps.height = height;
+    return (
+      <Image
+        src={imageSrc}
+        alt={alt}
+        fill
+        sizes={sizes}
+        className={className}
+        onLoad={handleLoad}
+        onError={handleError}
+        unoptimized={isUnoptimized}
+      />
+    );
   }
 
-  return <Image {...imageProps} />;
+  return (
+    <Image
+      src={imageSrc}
+      alt={alt}
+      width={width}
+      height={height}
+      className={className}
+      onLoad={handleLoad}
+      onError={handleError}
+      unoptimized={isUnoptimized}
+    />
+  );
 };
 
 export default SafeImage;

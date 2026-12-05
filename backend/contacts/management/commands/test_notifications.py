@@ -64,7 +64,8 @@ class Command(BaseCommand):
         self.stdout.write('\n📋 Configuration Check:')
         
         # Email configuration
-        email_configured = bool(settings.EMAIL_HOST_USER)
+        email_options = settings.MAILERS.get('default', {}).get('OPTIONS', {})
+        email_configured = bool(email_options.get('username'))
         self.stdout.write(f"  📧 Email: {'✅ Configured' if email_configured else '❌ Not configured'}")
         
         # WhatsApp configuration

@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
-import { useState } from "react";
 import "./globals.css";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { NextAuthProvider } from "@/components/providers/NextAuthProvider";
 import { NavigationLoadingProvider } from "@/contexts/NavigationLoadingContext";
@@ -29,13 +26,16 @@ const playfair = {
 };
 
 export const metadata: Metadata = {
-  title: "XlideLand - Premium Real Estate | Find Your Dream Home",
-  description: "Discover luxury properties, expert real estate services, and your perfect home with XlideLand. Lagos's premier real estate agency with 20+ years of experience.",
-  keywords: "real estate, luxury homes, Lagos properties, Nigeria properties, buy house, sell house, property investment",
+  title: {
+    default: "XlideLand | Property in Lagos & Abuja",
+    template: "%s | XlideLand",
+  },
+  description: "Explore property listings and speak with XlideLand, a boutique real-estate agency serving Lagos and Abuja.",
+  keywords: "real estate, Lagos properties, Abuja properties, Nigeria property listings",
   authors: [{ name: "XlideLand Team" }],
   openGraph: {
-    title: "XlideLand - Premium Real Estate",
-    description: "Find your dream home with Lagos's #1 real estate agency",
+    title: "XlideLand | Property in Lagos & Abuja",
+    description: "Explore property listings and speak with XlideLand, a boutique real-estate agency serving Lagos and Abuja.",
     type: "website",
     locale: "en_NG",
     images: [

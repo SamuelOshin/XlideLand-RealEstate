@@ -101,7 +101,7 @@ XlideLand/
 
 ### Backend
 - **Framework**: Django 4.2+ with Django REST Framework
-- **Database**: PostgreSQL (production) / SQLite (development)
+- **Database**: PostgreSQL (Docker-backed local development and production), with SQLite available as a lightweight local fallback
 - **Authentication**: JWT tokens
 - **API Documentation**: drf-spectacular (Swagger)
 - **Testing**: pytest
@@ -152,9 +152,15 @@ npm run test:e2e           # E2E tests with Playwright
 
 ## 🚀 Deployment
 
-### Development
+### Local development database
 ```bash
-docker-compose up
+cp -n backend/.env.db.example backend/.env.local
+# Replace the placeholder password and secret with unique random values.
+cd backend
+docker compose --env-file .env.local -f docker-compose.db.yml -p xlideland-local up -d db
+set -a && . ./.env.local && set +a
+export DATABASE_URL="postgresql://xlideland:${XLIDELAND_DB_PASSWORD}@127.0.0.1:5433/xlideland"
+.venv/bin/python manage.py migrate
 ```
 
 ### Production

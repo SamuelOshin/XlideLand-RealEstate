@@ -232,7 +232,12 @@ class UserFavoriteSerializer(serializers.ModelSerializer):
         model = UserFavorite
         fields = ['id', 'listing', 'listing_id', 'notes', 'created_at']
         read_only_fields = ['id', 'created_at']
-    
+
+    def validate_listing_id(self, value):
+        if not Listing.objects.filter(id=value, is_published=True).exists():
+            raise serializers.ValidationError('This property is no longer available.')
+        return value
+
     def create(self, validated_data):
         validated_data['user'] = self.context['request'].user
         return super().create(validated_data)

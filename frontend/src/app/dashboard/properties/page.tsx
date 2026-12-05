@@ -1,18 +1,18 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
 import { favoritesAPI, listingsAPI } from '@/lib/api'
 import { UserFavorite, Listing } from '@/types'
 import { redirectToAuth } from '@/lib/auth-utils'
+import { formatNaira } from '@/lib/currency'
 import DashboardLayout from '@/components/layout/DashboardLayout'
 import {
   Building2,
   Heart,
   Plus,
   Search,
-  Filter,
   Grid3X3,
   List,
   TrendingUp,
@@ -21,11 +21,8 @@ import {
   Bed,
   Bath,
   Square,
-  DollarSign,
   Calendar,
   BarChart3,
-  Users,
-  Star,
   ArrowRight,
   RefreshCw,
   AlertCircle,
@@ -33,7 +30,6 @@ import {
   Edit,
   Trash2,
   Share2,
-  ExternalLink
 } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -49,15 +45,7 @@ export default function PropertiesPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
 
-  useEffect(() => {
-    if (!isAuthenticated) {
-      redirectToAuth(router)
-      return
-    }
-    loadPropertiesData()
-  }, [isAuthenticated, router, activeTab])
-
-  const loadPropertiesData = async () => {
+  const loadPropertiesData = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
@@ -81,7 +69,15 @@ export default function PropertiesPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [activeTab, user?.is_staff, user?.profile?.role])
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      redirectToAuth(router)
+      return
+    }
+    loadPropertiesData()
+  }, [isAuthenticated, loadPropertiesData, router])
 
   const removeFavorite = async (favoriteId: number) => {
     try {
@@ -503,7 +499,7 @@ export default function PropertiesPage() {
               
               <div className="text-right">
                 <div className="text-2xl font-bold text-blue-600 mb-2">
-                  ${listing.price?.toLocaleString()}
+                  {formatNaira(listing.price)}
                 </div>
                 <div className="flex items-center gap-2">
                   <button className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
@@ -524,14 +520,6 @@ export default function PropertiesPage() {
             
             <div className="flex items-center justify-between pt-4 border-t border-gray-200">
               <div className="flex items-center gap-4 text-sm text-gray-600">
-                <div className="flex items-center">
-                  <Eye className="h-4 w-4 mr-1" />
-                  <span>1,234 views</span>
-                </div>
-                <div className="flex items-center">
-                  <Users className="h-4 w-4 mr-1" />
-                  <span>8 inquiries</span>
-                </div>
                 <div className="flex items-center">
                   <Calendar className="h-4 w-4 mr-1" />
                   <span>Listed {new Date(listing.list_date).toLocaleDateString()}</span>

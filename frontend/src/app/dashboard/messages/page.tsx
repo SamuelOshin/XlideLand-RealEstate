@@ -2,341 +2,172 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRouter } from 'next/navigation'
+import axios from 'axios'
 import { conversationsAPI } from '@/lib/api'
+import { Conversation, Message } from '@/types'
+import { formatNaira } from '@/lib/currency'
 import DashboardLayout from '@/components/layout/DashboardLayout'
 import {
   MessageCircle,
   Send,
   Search,
-  Phone,
-  Video,
-  Star,
-  Paperclip,
-  MoreHorizontal,
-  Clock,
   Check,
   CheckCheck,
-  User,
   Building2,
-  Filter,
-  Archive,
-  Trash2,
-  Reply,
-  RefreshCw,
-  AlertCircle,
-  Plus
+  RefreshCw
 } from 'lucide-react'
 
-// Custom interfaces for mock data
-interface MockParticipant {
-  id: string;
+interface ConversationParticipant {
+  id: number;
   name: string;
-  role: string;
-  avatar: string | null;
-  online: boolean;
-  lastSeen: string | null;
 }
 
-interface MockProperty {
-  title: string;
-  address: string;
-  price: number;
-}
-
-interface MockMessage {
+interface ConversationMessage {
   id: string;
   senderId: string;
   content: string;
   timestamp: string;
-  type: string;
   read: boolean;
 }
 
-interface MockConversation {
+interface ConversationView {
   id: string;
-  participants: MockParticipant[];
-  propertyId: string;
-  property: MockProperty;
-  lastMessage: MockMessage;
+  participants: ConversationParticipant[];
+  property: { title: string; price?: number };
+  lastMessage?: ConversationMessage;
   unreadCount: number;
-  priority: string;
   archived: boolean;
 }
 
-// Mock data for development
-const mockConversations: MockConversation[] = [
-  {
-    id: '1',
-    participants: [
-      {
-        id: 'agent-1',
-        name: 'Sarah Johnson',
-        role: 'agent',
-        avatar: null,
-        online: true,
-        lastSeen: null
-      }
-    ],
-    propertyId: 'prop-1',
-    property: {
-      title: 'Modern Downtown Luxury Condo',
-      address: '123 Financial District, Victoria Island, Lagos',
-      price: 750000
-    },
-    lastMessage: {
-      id: 'msg-3',
-      senderId: 'agent-1',
-      content: 'I have some additional floor plans to share with you. When would be a good time for a call?',
-      timestamp: '2024-12-19T14:30:00Z',
-      type: 'text',
-      read: false
-    },
-    unreadCount: 2,
-    priority: 'high',
-    archived: false
-  },
-  {
-    id: '2',
-    participants: [
-      {
-        id: 'agent-2',
-        name: 'Michael Chen',
-        role: 'agent',
-        avatar: null,
-        online: false,
-        lastSeen: '2024-12-19T12:00:00Z'
-      }
-    ],
-    propertyId: 'prop-2',
-    property: {
-      title: 'Charming Family Home',
-      address: '456 Ikoyi, Lagos',
-      price: 950000
-    },
-    lastMessage: {
-      id: 'msg-6',
-      senderId: 'user',
-      content: 'Thank you for the virtual tour. I\'d like to schedule an in-person viewing.',
-      timestamp: '2024-12-19T11:45:00Z',
-      type: 'text',
-      read: true
-    },
-    unreadCount: 0,
-    priority: 'medium',
-    archived: false
-  },
-  {
-    id: '3',
-    participants: [
-      {
-        id: 'agent-3',
-        name: 'Emily Rodriguez',
-        role: 'agent',
-        avatar: null,
-        online: true,
-        lastSeen: null
-      }
-    ],
-    propertyId: 'prop-3',
-    property: {
-      title: 'Waterfront Penthouse Suite',
-      address: '789 Victoria Island Waterfront, Lagos',
-      price: 1250000
-    },
-    lastMessage: {
-      id: 'msg-9',
-      senderId: 'agent-3',
-      content: 'The seller is open to negotiation. Let me know if you\'d like to make an offer.',
-      timestamp: '2024-12-18T16:20:00Z',
-      type: 'text',
-      read: true
-    },
-    unreadCount: 0,
-    priority: 'low',
-    archived: false
-  }
-]
+const toConversationMessage = (message: Message): ConversationMessage => ({
+  id: message.id,
+  senderId: String(message.sender),
+  content: message.content,
+  timestamp: message.created_at,
+  read: message.is_read,
+})
 
-const mockMessages: Record<string, MockMessage[]> = {
-  '1': [
-    {
-      id: 'msg-1',
-      senderId: 'agent-1',
-      content: 'Hello! I\'m Sarah, your agent for the Modern Downtown Luxury Condo. I\'m excited to help you with this property!',
-      timestamp: '2024-12-19T10:00:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-2',
-      senderId: 'user',
-      content: 'Hi Sarah! I\'m very interested in this property. Could you tell me more about the building amenities?',
-      timestamp: '2024-12-19T10:15:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-3',
-      senderId: 'agent-1',
-      content: 'I have some additional floor plans to share with you. When would be a good time for a call?',
-      timestamp: '2024-12-19T14:30:00Z',
-      type: 'text',
-      read: false
-    }
-  ],
-  '2': [
-    {
-      id: 'msg-4',
-      senderId: 'agent-2',
-      content: 'Hi! I\'m Michael, representing the Victorian home on Beacon Hill. It\'s a beautiful property with lots of character.',
-      timestamp: '2024-12-19T09:30:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-5',
-      senderId: 'user',
-      content: 'I love the exterior photos! Is the kitchen recently renovated?',
-      timestamp: '2024-12-19T10:45:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-6',
-      senderId: 'user',
-      content: 'Thank you for the virtual tour. I\'d like to schedule an in-person viewing.',
-      timestamp: '2024-12-19T11:45:00Z',
-      type: 'text',
-      read: true
-    }
-  ],
-  '3': [
-    {
-      id: 'msg-7',
-      senderId: 'agent-3',
-      content: 'Welcome! This penthouse offers stunning harbor views and top-tier finishes throughout.',
-      timestamp: '2024-12-18T14:00:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-8',
-      senderId: 'user',
-      content: 'The views are incredible! What\'s the HOA fee situation?',
-      timestamp: '2024-12-18T15:30:00Z',
-      type: 'text',
-      read: true
-    },
-    {
-      id: 'msg-9',
-      senderId: 'agent-3',
-      content: 'The seller is open to negotiation. Let me know if you\'d like to make an offer.',
-      timestamp: '2024-12-18T16:20:00Z',
-      type: 'text',
-      read: true
-    }
-  ]
-}
+const toConversationView = (conversation: Conversation, currentUserId?: number): ConversationView => ({
+  id: conversation.id,
+  participants: conversation.participants
+    .filter(participant => participant.id !== currentUserId)
+    .map(participant => ({
+      id: participant.id,
+      name: [participant.first_name, participant.last_name].filter(Boolean).join(' ') || participant.username,
+    })),
+  property: {
+    title: conversation.listing?.title || conversation.subject,
+    price: conversation.listing?.price,
+  },
+  lastMessage: conversation.latest_message ? toConversationMessage(conversation.latest_message) : undefined,
+  unreadCount: conversation.unread_count,
+  archived: conversation.is_archived,
+})
 
 export default function MessagesPage() {
-  const { user, role } = useAuth()
-  const [conversations, setConversations] = useState<MockConversation[]>(mockConversations)
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>('1')
-  const [messages, setMessages] = useState<Record<string, MockMessage[]>>(mockMessages)
+  const { user, isAuthenticated, loading: authLoading } = useAuth()
+  const router = useRouter()
+  const [conversations, setConversations] = useState<ConversationView[]>([])
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<Record<string, ConversationMessage[]>>({})
   const [newMessage, setNewMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
-  const [filter, setFilter] = useState('all') // 'all' | 'unread' | 'archived'
-  const [showSidebar, setShowSidebar] = useState(false) // Mobile sidebar toggle
-  const [sidebarButtonPosition, setSidebarButtonPosition] = useState({ x: 0, y: 0 })
-  const [isDraggingButton, setIsDraggingButton] = useState(false)
-  const [dragDistance, setDragDistance] = useState(0)
-  const [buttonDragStart, setButtonDragStart] = useState({ x: 0, y: 0 })
+  const [filter, setFilter] = useState<'all' | 'unread' | 'archived'>('all')
+  const [showSidebar, setShowSidebar] = useState(false)
+  const [conversationsLoading, setConversationsLoading] = useState(true)
+  const [messagesLoading, setMessagesLoading] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [conversationsError, setConversationsError] = useState<string | null>(null)
+  const [messagesError, setMessagesError] = useState<string | null>(null)
+  const [conversationsReload, setConversationsReload] = useState(0)
+  const [messagesReload, setMessagesReload] = useState(0)
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDraggingButton) return
-      const newX = e.clientX - buttonDragStart.x
-      const newY = e.clientY - buttonDragStart.y
-      // Keep button within viewport bounds
-      const maxX = window.innerWidth - 60 // button width + padding
-      const maxY = window.innerHeight - 60 // button height + padding
-      const clampedX = Math.max(0, Math.min(newX, maxX))
-      const clampedY = Math.max(0, Math.min(newY, maxY))
-      setSidebarButtonPosition({
-        x: clampedX,
-        y: clampedY
+    if (authLoading) return
+    if (!isAuthenticated) {
+      router.replace('/auth/login')
+      return
+    }
+
+    let active = true
+    setConversationsLoading(true)
+    setConversationsError(null)
+    conversationsAPI.getConversations()
+      .then(data => {
+        if (!active) return
+        const loadedConversations = data.map(conversation => toConversationView(conversation, user?.id))
+        setConversations(loadedConversations)
+        setSelectedConversationId(currentId =>
+          currentId && loadedConversations.some(conversation => conversation.id === currentId)
+            ? currentId
+            : loadedConversations[0]?.id ?? null
+        )
       })
-      // Track drag distance
-      const distance = Math.sqrt((clampedX - sidebarButtonPosition.x) ** 2 + (clampedY - sidebarButtonPosition.y) ** 2)
-      setDragDistance(prev => prev + distance)
-    }
-
-    const handleMouseUp = () => {
-      setIsDraggingButton(false)
-      // Don't reset drag distance here - let click handler decide
-    }
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (!isDraggingButton) return
-      const touch = e.touches[0]
-      const newX = touch.clientX - buttonDragStart.x
-      const newY = touch.clientY - buttonDragStart.y
-      const maxX = window.innerWidth - 60
-      const maxY = window.innerHeight - 60
-      const clampedX = Math.max(0, Math.min(newX, maxX))
-      const clampedY = Math.max(0, Math.min(newY, maxY))
-      setSidebarButtonPosition({
-        x: clampedX,
-        y: clampedY
+      .catch(error => {
+        console.error('Failed to load conversations:', error)
+        if (!active) return
+        setConversationsError(
+          axios.isAxiosError(error) && typeof error.message === 'string'
+            ? error.message
+            : 'Could not load your conversations. Please try again.'
+        )
       })
-      // Track drag distance
-      const distance = Math.sqrt((clampedX - sidebarButtonPosition.x) ** 2 + (clampedY - sidebarButtonPosition.y) ** 2)
-      setDragDistance(prev => prev + distance)
-    }
-
-    const handleTouchEnd = () => {
-      setIsDraggingButton(false)
-      // Don't reset drag distance here - let click handler decide
-    }
-
-    if (isDraggingButton) {
-      document.addEventListener('mousemove', handleMouseMove)
-      document.addEventListener('mouseup', handleMouseUp)
-      document.addEventListener('touchmove', handleTouchMove, { passive: false })
-      document.addEventListener('touchend', handleTouchEnd)
-    }
+      .finally(() => {
+        if (active) setConversationsLoading(false)
+      })
 
     return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-      document.removeEventListener('touchmove', handleTouchMove)
-      document.removeEventListener('touchend', handleTouchEnd)
+      active = false
     }
-  }, [isDraggingButton, buttonDragStart])
+  }, [authLoading, isAuthenticated, router, user?.id, conversationsReload])
 
-  const handleButtonMouseDown = (e: React.MouseEvent) => {
-    setIsDraggingButton(true)
-    setDragDistance(0) // Reset drag distance when starting new interaction
-    setButtonDragStart({
-      x: e.clientX - sidebarButtonPosition.x,
-      y: e.clientY - sidebarButtonPosition.y
-    })
-  }
+  useEffect(() => {
+    if (!selectedConversationId) {
+      setMessages({})
+      return
+    }
 
-  const handleButtonTouchStart = (e: React.TouchEvent) => {
-    setIsDraggingButton(true)
-    setDragDistance(0) // Reset drag distance when starting new interaction
-    const touch = e.touches[0]
-    setButtonDragStart({
-      x: touch.clientX - sidebarButtonPosition.x,
-      y: touch.clientY - sidebarButtonPosition.y
-    })
-  }
+    let active = true
+    setMessagesLoading(true)
+    setMessagesError(null)
+    conversationsAPI.getMessages(selectedConversationId)
+      .then(data => {
+        if (!active) return
+        setMessages(previous => ({
+          ...previous,
+          [selectedConversationId]: data.map(toConversationMessage),
+        }))
+        setConversations(previous => previous.map(conversation =>
+          conversation.id === selectedConversationId
+            ? { ...conversation, unreadCount: 0 }
+            : conversation
+        ))
+      })
+      .catch(error => {
+        console.error('Failed to load messages:', error)
+        if (!active) return
+        setMessagesError(
+          axios.isAxiosError(error) && typeof error.message === 'string'
+            ? error.message
+            : 'Could not load messages. Please try again.'
+        )
+      })
+      .finally(() => {
+        if (active) setMessagesLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedConversationId, messagesReload])
 
   const selectedConversation = conversations.find(c => c.id === selectedConversationId)
+  const selectedParticipantName = selectedConversation?.participants[0]?.name || 'Conversation'
+  const selectedParticipantInitials = selectedParticipantName.split(' ').map(part => part[0]).join('')
   const conversationMessages = selectedConversationId ? messages[selectedConversationId] || [] : []
   const filteredConversations = conversations.filter(conversation => {
-    const matchesSearch = conversation.participants.some((p: any) => 
+    const matchesSearch = conversation.participants.some(p =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase())
     ) || conversation.property.title.toLowerCase().includes(searchQuery.toLowerCase())
     
@@ -344,7 +175,7 @@ export default function MessagesPage() {
                          (filter === 'unread' && conversation.unreadCount > 0) ||
                          (filter === 'archived' && conversation.archived)
     
-    return matchesSearch && matchesFilter && !conversation.archived
+    return matchesSearch && matchesFilter
   })
 
   const formatTime = (timestamp: string) => {
@@ -369,59 +200,48 @@ export default function MessagesPage() {
     }
   }
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price)
-  }
+  const sendMessage = async () => {
+    const content = newMessage.trim()
+    if (!content || !selectedConversationId || sending) return
 
-  const sendMessage = () => {
-    if (!newMessage.trim() || !selectedConversationId) return
-
-    const message: MockMessage = {
-      id: `msg-${Date.now()}`,
-      senderId: 'user',
-      content: newMessage.trim(),
-      timestamp: new Date().toISOString(),
-      type: 'text',
-      read: false
+    setSending(true)
+    setMessagesError(null)
+    try {
+      const sentMessage = await conversationsAPI.sendMessage(selectedConversationId, { content })
+      const message = toConversationMessage(sentMessage)
+      setMessages(previous => ({
+        ...previous,
+        [selectedConversationId]: [...(previous[selectedConversationId] || []), message],
+      }))
+      setConversations(previous => previous.map(conversation =>
+        conversation.id === selectedConversationId
+          ? { ...conversation, lastMessage: message, unreadCount: 0 }
+          : conversation
+      ))
+      setNewMessage('')
+    } catch (error) {
+      console.error('Failed to send message:', error)
+      setMessagesError(
+        axios.isAxiosError(error) && typeof error.message === 'string'
+          ? error.message
+          : 'Could not send your message. Please try again.'
+      )
+    } finally {
+      setSending(false)
     }
-
-    setMessages((prev: Record<string, MockMessage[]>) => ({
-      ...prev,
-      [selectedConversationId]: [...(prev[selectedConversationId] || []), message]
-    }))
-
-    // Update conversation last message
-    setConversations(prev => prev.map(conv => 
-      conv.id === selectedConversationId
-        ? { ...conv, lastMessage: message }
-        : conv
-    ))
-
-    setNewMessage('')
   }
 
-  const markAsRead = (conversationId: string) => {
-    setConversations(prev => prev.map(conv => 
-      conv.id === conversationId
-        ? { ...conv, unreadCount: 0, lastMessage: { ...conv.lastMessage, read: true } }
-        : conv
-    ))
-  }
-
-  const ConversationItem = ({ conversation, onSelect }: { conversation: MockConversation, onSelect: () => void }) => {
+  const ConversationItem = ({ conversation, onSelect }: { conversation: ConversationView, onSelect: () => void }) => {
     const agent = conversation.participants[0]
     const isSelected = conversation.id === selectedConversationId
     const hasUnread = conversation.unreadCount > 0
+    const initials = agent?.name.split(' ').map(part => part[0]).join('') || 'XL'
 
     return (
-      <div
+      <button
+        type="button"
         onClick={onSelect}
-        className={`p-3 md:p-4 border-b border-gray-100 cursor-pointer transition-colors hover:bg-gray-50 ${
+        className={`w-full text-left p-3 md:p-4 border-b border-gray-100 transition-colors hover:bg-gray-50 ${
           isSelected ? 'bg-emerald-50 border-r-2 border-r-emerald-500' : ''
         }`}
       >
@@ -429,25 +249,22 @@ export default function MessagesPage() {
           {/* Avatar */}
           <div className="relative flex-shrink-0">
             <div className="w-10 h-10 md:w-12 md:h-12 bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
-              {agent.name.split(' ').map((n: string) => n[0]).join('')}
+              {initials}
             </div>
-            {agent.online && (
-              <div className="absolute -bottom-1 -right-1 w-3 h-3 md:w-4 md:h-4 bg-green-500 border-2 border-white rounded-full"></div>
-            )}
           </div>
 
           <div className="flex-1 min-w-0">
             {/* Header */}
             <div className="flex items-center justify-between mb-1">
               <h3 className={`text-sm md:text-sm font-medium truncate ${hasUnread ? 'text-gray-900' : 'text-gray-700'}`}>
-                {agent.name}
+                {agent?.name || 'Conversation'}
               </h3>
               <div className="flex items-center space-x-1 md:space-x-2 ml-2 flex-shrink-0">
                 {hasUnread && (
                   <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
                 )}
                 <span className="text-xs text-gray-500">
-                  {formatTime(conversation.lastMessage.timestamp)}
+                  {conversation.lastMessage ? formatTime(conversation.lastMessage.timestamp) : ''}
                 </span>
               </div>
             </div>
@@ -457,30 +274,26 @@ export default function MessagesPage() {
               <Building2 className="h-3 w-3 mr-1 flex-shrink-0" />
               <span className="truncate">{conversation.property.title}</span>
               <span className="mx-1 hidden md:inline">•</span>
-              <span className="hidden md:inline">{formatPrice(conversation.property.price)}</span>
+              {conversation.property.price ? (
+                <>
+                  <span className="mx-1 hidden md:inline">•</span>
+                  <span className="hidden md:inline">{formatNaira(conversation.property.price)}</span>
+                </>
+              ) : null}
             </div>
 
             {/* Last Message */}
             <p className={`text-sm truncate ${hasUnread ? 'font-medium text-gray-900' : 'text-gray-600'}`}>
-              {conversation.lastMessage.senderId === 'user' ? 'You: ' : ''}
-              {conversation.lastMessage.content}
+              {conversation.lastMessage?.senderId === String(user?.id) ? 'You: ' : ''}
+              {conversation.lastMessage?.content || 'No messages yet'}
             </p>
-
-            {/* Priority Indicator */}
-            {conversation.priority === 'high' && (
-              <div className="mt-2">
-                <span className="inline-block px-2 py-0.5 bg-red-100 text-red-800 text-xs rounded-full">
-                  High Priority
-                </span>
-              </div>
-            )}
           </div>
         </div>
-      </div>
+      </button>
     )
   }
 
-  const MessageBubble = ({ message, isOwn }: { message: MockMessage, isOwn: boolean }) => {
+  const MessageBubble = ({ message, isOwn }: { message: ConversationMessage, isOwn: boolean }) => {
     return (
       <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} mb-3 md:mb-4`}>
         <div
@@ -508,25 +321,27 @@ export default function MessagesPage() {
     )
   }
 
+  if (authLoading) {
+    return (
+      <DashboardLayout>
+        <p className="p-8 text-center text-gray-600" role="status">Loading your account…</p>
+      </DashboardLayout>
+    )
+  }
+
+  if (!isAuthenticated) return null
+
   return (
     <DashboardLayout>
       <div className="space-y-6 relative">
         {/* Mobile Sidebar Toggle - Outside chat card */}
-        <div className="md:hidden absolute z-10" style={{ transform: `translate(${sidebarButtonPosition.x}px, ${sidebarButtonPosition.y}px)` }}>
+        <div className="md:hidden absolute z-10">
           <button
-            onClick={() => {
-              // Only toggle sidebar if drag distance is minimal (less than 5px)
-              if (dragDistance < 5) {
-                setShowSidebar(!showSidebar)
-              }
-              // Reset drag distance after click decision
-              setDragDistance(0)
-            }}
-            onMouseDown={handleButtonMouseDown}
-            onTouchStart={handleButtonTouchStart}
-            className={`p-2 bg-emerald-600 text-white rounded-lg shadow-lg hover:bg-emerald-700 transition-colors cursor-move select-none ${
-              isDraggingButton ? 'scale-110 shadow-xl' : ''
-            }`}
+            type="button"
+            aria-label={showSidebar ? 'Close conversations' : 'Open conversations'}
+            aria-expanded={showSidebar}
+            onClick={() => setShowSidebar(!showSidebar)}
+            className="p-2 bg-emerald-800 text-white rounded-lg shadow-lg hover:bg-emerald-900 transition-colors"
           >
             <MessageCircle className="h-5 w-5" />
           </button>
@@ -560,14 +375,13 @@ export default function MessagesPage() {
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold text-gray-900">Messages</h2>
                 <div className="flex items-center space-x-2">
-                  <button 
+                  <button
+                    type="button"
+                    aria-label="Close conversations"
                     onClick={() => setShowSidebar(false)}
                     className="md:hidden p-2 text-gray-400 hover:text-emerald-600 transition-colors"
                   >
-                    <RefreshCw className="h-5 w-5" />
-                  </button>
-                  <button className="p-2 text-gray-400 hover:text-emerald-600 transition-colors">
-                    <MoreHorizontal className="h-5 w-5" />
+                    <span aria-hidden="true">×</span>
                   </button>
                 </div>
               </div>
@@ -576,6 +390,7 @@ export default function MessagesPage() {
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <input
+                  aria-label="Search conversations"
                   type="text"
                   placeholder="Search messages..."
                   value={searchQuery}
@@ -586,11 +401,11 @@ export default function MessagesPage() {
 
               {/* Filter Tabs */}
               <div className="flex items-center space-x-1 mt-3 overflow-x-auto">
-                {[
+                {([
                   { key: 'all', label: 'All' },
                   { key: 'unread', label: 'Unread' },
                   { key: 'archived', label: 'Archived' }
-                ].map(tab => (
+                ] as const).map(tab => (
                   <button
                     key={tab.key}
                     onClick={() => setFilter(tab.key)}
@@ -613,14 +428,31 @@ export default function MessagesPage() {
 
             {/* Conversations List */}
             <div className="flex-1 pt-16 md:pt-0">
-              {filteredConversations.length > 0 ? (
+              {conversationsLoading ? (
+                <p className="p-6 text-sm text-gray-600" role="status">Loading conversations…</p>
+              ) : conversationsError ? (
+                <div className="p-6 text-sm text-red-800" role="alert">
+                  <p>{conversationsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setConversationsReload(value => value + 1)}
+                    className="mt-2 font-semibold underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : filteredConversations.length > 0 ? (
                 filteredConversations.map(conversation => (
                   <ConversationItem 
                     key={conversation.id} 
                     conversation={conversation} 
                     onSelect={() => {
                       setSelectedConversationId(conversation.id)
-                      if (conversation.unreadCount > 0) markAsRead(conversation.id)
+                      if (conversation.unreadCount > 0) {
+                        setConversations(previous => previous.map(current =>
+                          current.id === conversation.id ? { ...current, unreadCount: 0 } : current
+                        ))
+                      }
                       setShowSidebar(false) // Close sidebar on mobile after selection
                     }}
                   />
@@ -630,7 +462,7 @@ export default function MessagesPage() {
                   <MessageCircle className="h-12 w-12 text-gray-300 mx-auto mb-4" />
                   <h3 className="text-sm font-medium text-gray-900 mb-1">No conversations</h3>
                   <p className="text-sm text-gray-500">
-                    {searchQuery ? 'No conversations match your search' : 'Start a conversation with an agent'}
+                    {searchQuery ? 'No conversations match your search.' : 'Conversations with the team will appear here when available.'}
                   </p>
                 </div>
               )}
@@ -655,15 +487,12 @@ export default function MessagesPage() {
                     <div className="flex items-center space-x-2 md:space-x-3 min-w-0 flex-1">
                       <div className="relative flex-shrink-0">
                         <div className="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
-                          {selectedConversation.participants[0].name.split(' ').map((n: string) => n[0]).join('')}
+                          {selectedParticipantInitials}
                         </div>
-                        {selectedConversation.participants[0].online && (
-                          <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 border-2 border-white rounded-full"></div>
-                        )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <h3 className="font-semibold text-gray-900 text-sm md:text-base truncate">
-                          {selectedConversation.participants[0].name}
+                          {selectedParticipantName}
                         </h3>
                         <div className="flex items-center text-xs md:text-sm text-gray-500">
                           <Building2 className="h-3 w-3 mr-1 flex-shrink-0" />
@@ -672,55 +501,65 @@ export default function MessagesPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center space-x-1 md:space-x-2 flex-shrink-0">
-                      <button className="p-2 text-gray-400 hover:text-emerald-600 transition-colors">
-                        <Phone className="h-4 w-4 md:h-5 md:w-5" />
-                      </button>
-                      <button className="p-2 text-gray-400 hover:text-emerald-600 transition-colors">
-                        <Video className="h-4 w-4 md:h-5 md:w-5" />
-                      </button>
-                      <button className="p-2 text-gray-400 hover:text-emerald-600 transition-colors">
-                        <MoreHorizontal className="h-4 w-4 md:h-5 md:w-5" />
-                      </button>
-                    </div>
                   </div>
                 </div>
 
                 {/* Messages */}
                 <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-3 md:space-y-4">
-                  {conversationMessages.map((message: MockMessage) => (
+                  {messagesLoading ? (
+                    <p className="text-sm text-gray-600" role="status">Loading messages…</p>
+                  ) : messagesError ? (
+                    <div className="rounded-lg bg-red-50 p-4 text-sm text-red-800" role="alert">
+                      <p>{messagesError}</p>
+                      <button
+                        type="button"
+                        onClick={() => setMessagesReload(value => value + 1)}
+                        className="mt-2 font-semibold underline"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : conversationMessages.length === 0 ? (
+                    <p className="text-sm text-gray-600">No messages in this conversation yet.</p>
+                  ) : conversationMessages.map(message => (
                     <MessageBubble 
                       key={message.id} 
                       message={message} 
-                      isOwn={message.senderId === 'user'} 
+                      isOwn={message.senderId === String(user?.id)}
                     />
                   ))}
                 </div>
 
                 {/* Message Input */}
                 <div className="p-3 md:p-4 border-t border-gray-200">
-                  <div className="flex items-center space-x-2">
-                    <button className="p-2 text-gray-400 hover:text-emerald-600 transition-colors flex-shrink-0">
-                      <Paperclip className="h-4 w-4 md:h-5 md:w-5" />
-                    </button>
+                  <form
+                    className="flex items-center space-x-2"
+                    onSubmit={event => {
+                      event.preventDefault()
+                      void sendMessage()
+                    }}
+                  >
                     <div className="flex-1 relative min-w-0">
                       <input
+                        aria-label="Type a message"
                         type="text"
                         placeholder="Type a message..."
                         value={newMessage}
                         onChange={(e) => setNewMessage(e.target.value)}
-                        onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
                         className="w-full px-3 md:px-4 py-2 md:py-3 text-sm md:text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                       />
                     </div>
                     <button
-                      onClick={sendMessage}
-                      disabled={!newMessage.trim()}
+                      type="submit"
+                      aria-label="Send message"
+                      disabled={!newMessage.trim() || sending}
                       className="p-2 md:p-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
                     >
-                      <Send className="h-4 w-4 md:h-5 md:w-5" />
+                      {sending
+                        ? <RefreshCw className="h-4 w-4 md:h-5 md:w-5 animate-spin" />
+                        : <Send className="h-4 w-4 md:h-5 md:w-5" />}
                     </button>
-                  </div>
+                  </form>
                 </div>
               </>
             ) : (

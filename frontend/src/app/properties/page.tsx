@@ -1,689 +1,384 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  LayoutGrid,
+  List,
+  Loader2,
+  MessageCircle,
+  RotateCw,
+  SearchX,
+  X,
+} from 'lucide-react';
 import PropertyCard from '@/components/PropertyCard';
 import SearchForm from '@/components/SearchForm';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { useListings, convertListingToProperty } from '@/hooks/useListings';
-import { Property } from '@/types';
-import { 
-  Filter, 
-  Grid, 
-  List, 
-  SlidersHorizontal,
-  MapPin,
-  TrendingUp,
-  Home,
-  Search,
-  ChevronRight,
-  Eye,
-  Heart,
-  Share2
-} from 'lucide-react';
+import { useSlowLoading, SLOW_LOADING_MESSAGE } from '@/hooks/useSlowLoading';
+import {
+  PROPERTY_TYPES,
+  SearchFilters,
+  SortOption,
+  SORT_OPTIONS,
+  describeFilters,
+  filtersFromSearchParams,
+  propertiesHref,
+  sortFromSearchParams,
+  toListingApiParams,
+} from '@/lib/listingFilters';
+import { createGeneralInquiryMessage, createWhatsAppLink } from '@/lib/whatsapp';
 
-const PropertiesPage = () => {
+const SEARCH_INPUT_ID = 'property-search';
+
+function gridClass(count: number, viewMode: 'grid' | 'list') {
+  if (viewMode === 'list') return 'grid grid-cols-1 gap-6';
+  if (count === 1) return 'mx-auto grid max-w-xl grid-cols-1 gap-6';
+  if (count === 2) return 'mx-auto grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2';
+  return 'grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3';
+}
+
+function PropertiesPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [showFilters, setShowFilters] = useState(false);
-  const [sortBy, setSortBy] = useState('newest');
-  
-  // 🔧 FIX: Memoize filters to prevent object recreation on every render
-  const filters = useMemo(() => ({}), []);
-  
-  // 🔧 FIX: Memoize pagination options to prevent infinite re-renders
-  const paginationOptions = useMemo(() => ({
-    page: 1,
-    limit: 12,
-    enabled: true
-  }), []);
-  
-  // Fetch real data from backend with pagination
-  const { 
-    listings, 
-    loading, 
-    error, 
+  const queryKey = searchParams.toString();
+  const filters = useMemo(() => filtersFromSearchParams(searchParams), [queryKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortBy = useMemo(() => sortFromSearchParams(searchParams), [queryKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apiParams = useMemo(() => toListingApiParams(filters, sortBy), [filters, sortBy]);
+  const activeFilters = useMemo(() => describeFilters(filters), [filters]);
+
+  const {
+    listings,
+    loading,
+    error,
     pagination,
     goToPage,
     nextPage,
     previousPage,
-    setLimit,
-    totalCount 
-  } = useListings(filters, paginationOptions);
-  
-  // Convert listings to properties and apply sorting
-  const properties: Property[] = useMemo(() => {
-    if (!listings || listings.length === 0) return [];
-    
-    const convertedProperties = listings.map(convertListingToProperty);
-    
-    // Apply sorting
-    const sorted = [...convertedProperties].sort((a, b) => {
-      switch (sortBy) {
-        case 'price-low':
-          return a.price - b.price;
-        case 'price-high':
-          return b.price - a.price;
-        case 'bedrooms':
-          return b.bedrooms - a.bedrooms;
-        case 'area':
-          return b.area - a.area;
-        case 'featured':
-          return Number(b.isFeatured) - Number(a.isFeatured);
-        case 'newest':
-        default:
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-    });
-    
-    return sorted;
-  }, [listings, sortBy]); // 🔧 FIX: Added explicit dependencies
+    refetch,
+    totalCount,
+  } = useListings(apiParams, { page: 1, limit: 12, enabled: true });
 
-  // Calculate average price for stats
-  const averagePrice = useMemo(() => {
-    if (!properties || properties.length === 0) return 0;
-    const total = properties.reduce((sum, property) => sum + property.price, 0);
-    return Math.round(total / properties.length);
-  }, [properties]); // 🔧 FIX: More stable dependency
+  const navigate = useCallback(
+    (nextFilters: SearchFilters, nextSort: SortOption = sortBy) => {
+      router.push(propertiesHref(nextFilters, nextSort), { scroll: false });
+    },
+    [router, sortBy]
+  );
+  const clearAll = useCallback(() => navigate({}), [navigate]);
+  const removeFilter = useCallback(
+    (key: keyof SearchFilters) => {
+      navigate({ ...filters, [key]: undefined });
+    },
+    [filters, navigate]
+  );
 
-  // 🔧 FIX: Memoize page change handlers to prevent unnecessary re-renders
-  const handlePageChange = useCallback((page: number) => {
-    goToPage(page);
-  }, [goToPage]);
-
-  const handleLimitChange = useCallback((newLimit: number) => {
-    setLimit(newLimit);
-  }, [setLimit]);
-
-  // Loading state
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-emerald-600"></div>
-          <p className="mt-4 text-gray-600">Loading properties...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-red-600 text-xl mb-4">Failed to load properties</div>
-          <p className="text-gray-600">{error}</p>
-          <Button 
-            onClick={() => window.location.reload()} 
-            className="mt-4 bg-emerald-600 hover:bg-emerald-700"
-          >
-            Try Again
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  const properties = useMemo(() => (listings ?? []).map(convertListingToProperty), [listings]);
+  const resultCount = pagination?.total ?? totalCount ?? properties.length;
+  const resultLabel = `${resultCount.toLocaleString('en-NG')} ${
+    resultCount === 1 ? 'property' : 'properties'
+  }`;
+  const slowLoading = useSlowLoading(loading);
+  const isInitialLoad = loading && properties.length === 0 && !error;
+  const whatsappHref = createWhatsAppLink(createGeneralInquiryMessage());
 
   return (
-  <div className="min-h-screen bg-gray-50 overflow-x-hidden">
-      {/* Curved Hero Banner */}
-      <section className="relative bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-800 text-white overflow-hidden">
-        {/* Background Pattern */}
-        <div 
-          className="absolute inset-0 opacity-30"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Ccircle cx='30' cy='30' r='1'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-          }}
-        ></div>
-        
-        {/* Curved Bottom */}
-        <div className="absolute bottom-0 left-0 right-0">
-          <svg viewBox="0 0 1440 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M0 120L60 105C120 90 240 60 360 45C480 30 600 30 720 37.5C840 45 960 60 1080 67.5C1200 75 1320 75 1380 75L1440 75V120H1380C1320 120 1200 120 1080 120C960 120 840 120 720 120C600 120 480 120 360 120C240 120 120 120 60 120H0Z" fill="#F9FAFB"/>
-          </svg>
-        </div>
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-32">
-          {/* Breadcrumb */}
-          <motion.nav 
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center space-x-2 text-emerald-100 mb-8"
+    <main className="min-h-screen bg-stone-50">
+      <section
+        className="bg-gradient-to-br from-green-950 via-emerald-950 to-slate-950 px-4 pb-10 pt-28 text-white sm:px-6 sm:pb-12 lg:px-8"
+        aria-labelledby="properties-heading"
+      >
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-green-200">
+            Lagos · Abuja
+          </p>
+          <h1
+            id="properties-heading"
+            className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
           >
-            <Home className="h-4 w-4" />
-            <span>Home</span>
-            <ChevronRight className="h-4 w-4" />
-            <span className="text-white font-medium">Properties</span>
-          </motion.nav>
-
-          <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-center">
-            {/* Hero Content */}
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight">
-                Discover Your
-                <span className="block text-emerald-200">Dream Property</span>
-              </h1>
-              <p className="text-lg md:text-xl text-emerald-100 mb-8 leading-relaxed">
-                Explore our exclusive collection of premium properties. From luxury penthouses 
-                to charming family homes, find your perfect match in Victoria Island, Lagos's finest neighborhoods.
-              </p>
-              
-              {/* Quick Stats */}
-              <div className="grid grid-cols-3 gap-4 md:flex md:flex-row md:space-x-8 mb-8">
-                <div className="text-center">
-                  <div className="text-2xl md:text-3xl font-bold text-white">{properties.length}+</div>
-                  <div className="text-emerald-200 text-sm">Active Listings</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-2xl md:text-3xl font-bold text-white">₦2.5M</div>
-                  <div className="text-emerald-200 text-sm">Avg. Price</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-2xl md:text-3xl font-bold text-white">23</div>
-                  <div className="text-emerald-200 text-sm">Days on Market</div>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-4">
-                <Button 
-                  size="lg" 
-                  className="bg-white text-emerald-700 hover:bg-emerald-50 font-semibold px-8"
-                >
-                  <Search className="h-5 w-5 mr-2" />
-                  Start Searching
-                </Button>
-                <Button 
-                  variant="outline" 
-                  size="lg" 
-                  className="border-emerald-200 text-emerald-700 hover:bg-emerald-700 hover:text-white font-semibold px-8"
-                >
-                  View Map
-                </Button>
-              </div>
-            </motion.div>
-
-            {/* Hero Image/Stats Cards */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-              className="relative"
-            >
-              {/* Floating Stats Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <motion.div 
-                  className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 md:p-6 border border-white/20"
-                  whileHover={{ scale: 1.05 }}
-                  transition={{ type: "spring", stiffness: 300 }}
-                >
-                  <div className="flex items-center mb-3">
-                    <div className="bg-emerald-400/20 rounded-lg p-2 mr-3">
-                      <TrendingUp className="h-5 w-5 md:h-6 md:w-6 text-emerald-200" />
-                    </div>
-                    <div>
-                      <div className="text-xl md:text-2xl font-bold text-white">+12%</div>
-                      <div className="text-emerald-200 text-sm">Price Growth</div>
-                    </div>
-                  </div>
-                </motion.div>
-
-                <motion.div 
-                  className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 md:p-6 border border-white/20"
-                  whileHover={{ scale: 1.05 }}
-                  transition={{ type: "spring", stiffness: 300 }}
-                >
-                  <div className="flex items-center mb-3">
-                    <div className="bg-emerald-400/20 rounded-lg p-2 mr-3">
-                      <Eye className="h-5 w-5 md:h-6 md:w-6 text-emerald-200" />
-                    </div>
-                    <div>
-                      <div className="text-xl md:text-2xl font-bold text-white">2.8K</div>
-                      <div className="text-emerald-200 text-sm">Views Today</div>
-                    </div>
-                  </div>
-                </motion.div>
-
-                <motion.div 
-                  className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 md:p-6 border border-white/20 col-span-1 sm:col-span-2"
-                  whileHover={{ scale: 1.02 }}
-                  transition={{ type: "spring", stiffness: 300 }}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-base md:text-lg font-semibold text-white mb-1">Most Popular</div>
-                      <div className="text-emerald-200 text-sm">Luxury Penthouses</div>
-                    </div>
-                    <div className="bg-emerald-400/20 rounded-lg p-2">
-                      <Home className="h-5 w-5 md:h-6 md:w-6 text-emerald-200" />
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            </motion.div>
+            Find your next place.
+          </h1>
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-green-50/90 sm:text-lg">
+            Browse current listings, then narrow your search by area, budget in Naira, and property
+            type.
+          </p>
+          <div className="mt-6 rounded-2xl bg-white p-3 text-gray-950 shadow-xl sm:p-5">
+            <SearchForm
+              variant="inline"
+              id={SEARCH_INPUT_ID}
+              initialFilters={filters}
+              onSearch={(next) => navigate(next)}
+            />
           </div>
-        </div>
-      </section>
 
-      {/* Enhanced Search Section */}
-      <section className="py-12 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-gradient-to-r from-emerald-50 to-green-50 rounded-3xl p-8 mb-12 border border-emerald-100"
-          >
-            <div className="text-center mb-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                Refine Your Search
-              </h2>
-              <p className="text-gray-600">
-                Use our advanced filters to find exactly what you're looking for
-              </p>
-            </div>
-            <SearchForm variant="inline" />
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Main Content */}
-      <section className="py-8 bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Enhanced Controls Bar */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-2xl p-6 mb-8 shadow-sm border border-gray-100"
-          >
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-              {/* Results Info */}
-              <div className="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-6 w-full lg:w-auto">
-                <div>
-                  <h2 className="text-xl md:text-2xl font-bold text-gray-900">
-                    {properties.length} Properties
-                  </h2>
-                  <div className="flex items-center space-x-2 text-gray-600 mt-1">
-                    <MapPin className="h-4 w-4" />
-                    <span>Victoria Island, Lagos</span>
-                  </div>
-                </div>
-                  {/* Quick Stats */}
-                <div className="flex items-center space-x-4 sm:space-x-6 pl-0 sm:pl-6 border-l-0 sm:border-l border-gray-200">
-                  <div className="text-center">
-                    <div className="text-lg font-bold text-emerald-600">
-                      ₦{averagePrice > 0 ? `${Math.round(averagePrice / 1000)}K` : '0'}
-                    </div>
-                    <div className="text-xs text-gray-500">Avg. Price</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-lg font-bold text-emerald-600">23</div>
-                    <div className="text-xs text-gray-500">Days on Market</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Controls */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto min-w-0">
-                {/* View Mode Toggle */}
-                <div className="flex items-center bg-gray-100 rounded-xl p-1 w-full sm:w-auto">
-                  <Button
-                    variant={viewMode === 'grid' ? 'default' : 'ghost'}
-                    size="sm"
-                    onClick={() => setViewMode('grid')}
-                    className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg transition-all ${
-                      viewMode === 'grid' 
-                        ? 'bg-emerald-600 text-white shadow-sm' 
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <Grid className="h-4 w-4 mr-2" />
-                    Grid
-                  </Button>
-                  <Button
-                    variant={viewMode === 'list' ? 'default' : 'ghost'}
-                    size="sm"
-                    onClick={() => setViewMode('list')}
-                    className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg transition-all ${
-                      viewMode === 'list' 
-                        ? 'bg-emerald-600 text-white shadow-sm' 
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <List className="h-4 w-4 mr-2" />
-                    List
-                  </Button>
-                </div>
-
-                {/* Filters Toggle */}
-                <Button
-                  variant="outline"
-                  onClick={() => setShowFilters(!showFilters)}
-                  className={`flex items-center justify-center space-x-2 transition-all w-full sm:w-auto ${
-                    showFilters 
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700' 
-                      : 'hover:bg-gray-50'
+          {/* Quick Category Pills */}
+          <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Quick property type filters">
+            <button
+              type="button"
+              onClick={() => navigate({ ...filters, propertyType: undefined })}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                !filters.propertyType
+                  ? 'bg-white text-green-950 font-semibold'
+                  : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              All types
+            </button>
+            {PROPERTY_TYPES.map((type) => {
+              const active = filters.propertyType === type.value;
+              return (
+                <button
+                  key={type.value}
+                  type="button"
+                  onClick={() =>
+                    navigate({
+                      ...filters,
+                      propertyType: active ? undefined : type.value,
+                    })
+                  }
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-green-950 font-semibold'
+                      : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
                   }`}
                 >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  <span>Filters</span>
-                </Button>
-
-                {/* Enhanced Sort */}
-                <select 
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="bg-white border border-gray-200 rounded-xl px-3 sm:px-4 py-2 text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all w-full sm:w-auto min-w-0 max-w-full sm:max-w-xs md:max-w-[240px]"
-                >
-                  <option value="newest">Newest First</option>
-                  <option value="price-low">Price: Low to High</option>
-                  <option value="price-high">Price: High to Low</option>
-                  <option value="bedrooms">Most Bedrooms</option>
-                  <option value="area">Largest Area</option>
-                  <option value="featured">Featured First</option>
-                </select>
-
-                {/* Per Page Selector */}
-                <select 
-                  value={pagination?.limit || 12}
-                  onChange={(e) => handleLimitChange(parseInt(e.target.value))}
-                  className="bg-white border border-gray-200 rounded-xl px-3 sm:px-4 py-2 text-gray-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all w-full sm:w-auto min-w-0 max-w-full sm:max-w-[180px] md:max-w-[200px]"
-                >
-                  <option value={12}>12 per page</option>
-                  <option value={24}>24 per page</option>
-                  <option value={48}>48 per page</option>
-                </select>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Enhanced Filters Panel */}
-          {showFilters && (
-            <motion.div
-              initial={{ opacity: 0, height: 0, y: -20 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -20 }}
-              className="bg-white rounded-2xl border border-gray-200 p-4 md:p-8 mb-8 shadow-sm"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
-                <h3 className="text-lg font-semibold text-gray-900">
-                  Advanced Filters
-                </h3>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowFilters(false)}
-                  className="text-gray-500 hover:text-gray-700 self-end sm:self-auto"
-                >
-                  ✕
-                </Button>
-              </div>
-              <SearchForm variant="sidebar" />
-            </motion.div>
-          )}
-
-          {/* Enhanced Properties Grid */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6 }}
-            className={`grid gap-6 ${
-              viewMode === 'grid' 
-                ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3' 
-                : 'grid-cols-1'
-            }`}
-          >
-            {properties.map((property, index) => (
-              <motion.div
-                key={property.id}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ 
-                  delay: index * 0.1,
-                  duration: 0.5,
-                  type: "spring",
-                  stiffness: 100
-                }}
-                whileHover={{ y: -5 }}
-                className="group relative"
-              >
-                <div className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 hover:shadow-xl transition-all duration-300">
-                  <PropertyCard 
-                    property={property} 
-                    variant={viewMode === 'list' ? 'compact' : 'default'}
-                  />
-                  
-                  {/* Enhanced Quick Actions */}
-                  <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                    <div className="flex space-x-2">
-                      <button className="bg-white/90 backdrop-blur-sm rounded-full p-2 hover:bg-white transition-colors shadow-sm">
-                        <Heart className="h-4 w-4 text-gray-600 hover:text-red-500" />
-                      </button>
-                      <button className="bg-white/90 backdrop-blur-sm rounded-full p-2 hover:bg-white transition-colors shadow-sm">
-                        <Share2 className="h-4 w-4 text-gray-600 hover:text-emerald-600" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </motion.div>
-
-          {/* Pagination */}
-          {pagination && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.5 }}
-              className="mt-16"
-            >
-              <Pagination
-                pagination={pagination}
-                onPageChange={handlePageChange}
-                onNext={nextPage}
-                onPrevious={previousPage}
-                loading={loading}
-                className="justify-center"
-                showInfo={true}
-                showPageNumbers={true}
-              />
-            </motion.div>
-          )}
+                  {type.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Premium Market Insights */}
-      <section className="py-20 bg-gradient-to-br from-gray-900 via-gray-800 to-emerald-900 text-white relative overflow-hidden">
-        {/* Background Elements */}
-        <div 
-          className="absolute inset-0 opacity-50"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Ccircle cx='30' cy='30' r='1'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-          }}
-        ></div>
-        
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div 
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="text-center mb-16"
-          >
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
-              Market Insights & Trends
+      <section
+        className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8"
+        aria-labelledby="results-heading"
+      >
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 id="results-heading" className="text-2xl font-semibold text-gray-950" aria-live="polite">
+              {isInitialLoad ? 'Loading properties…' : resultLabel}
             </h2>
-              <p className="text-xl text-gray-300 max-w-3xl mx-auto">
-              Stay ahead with real-time market data, trends, and insights from Lagos' 
-              most dynamic real estate landscape.
+            <p className="mt-1 text-sm text-gray-700">
+              {filters.location ? `Showing results for “${filters.location}”` : 'Available listings'}
             </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 mb-16">
-            {[
-              {
-                icon: TrendingUp,
-                title: "Market Growth",
-                value: "+12.5%",
-                subtitle: "Year over year increase",
-                color: "emerald",
-                trend: "+2.3% this month"
-              },
-              {
-                icon: MapPin,
-                title: "Avg. Days on Market",
-                value: "18",
-                subtitle: "Faster than last year",
-                color: "blue",
-                trend: "-5 days vs 2023"
-              },
-              {
-                icon: Home,
-                title: "Inventory Level",
-                value: "2,847",
-                subtitle: "Active listings",
-                color: "purple",
-                trend: "+156 new this week"
-              },
-              {
-                icon: Eye,
-                title: "Market Activity",
-                value: "94%",
-                subtitle: "Properties with offers",
-                color: "orange",
-                trend: "High demand area"
-              }
-            ].map((stat, index) => (
-              <motion.div
-                key={stat.title}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                whileHover={{ scale: 1.05, y: -5 }}
-                className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 hover:bg-white/15 transition-all duration-300"
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="inline-flex rounded-lg border border-gray-300 bg-white p-1"
+              role="group"
+              aria-label="Layout view"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-green-800 text-white'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
               >
-                <div className="flex items-center mb-4">
-                  <div className={`bg-${stat.color}-500/20 rounded-xl p-3 mr-4`}>
-                    <stat.icon className={`h-6 w-6 text-${stat.color}-300`} />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-white">{stat.title}</h3>
-                  </div>
+                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Grid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-green-800 text-white'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                <List className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">List</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label htmlFor="properties-sort" className="text-sm font-medium text-gray-800">
+                Sort by
+              </label>
+              <select
+                id="properties-sort"
+                value={sortBy}
+                onChange={(event) => navigate(filters, event.target.value as SortOption)}
+                className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-800"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {activeFilters.length > 0 && (
+          <div className="mb-6 flex flex-wrap items-center gap-2" aria-label="Active filters">
+            {activeFilters.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => removeFilter(key)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 text-sm font-medium text-green-950 hover:bg-green-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-800"
+                aria-label={`Remove filter: ${label}`}
+              >
+                {label}
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={clearAll}
+              className="min-h-10 px-2 text-sm font-semibold text-gray-800 underline underline-offset-4"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-white p-6 text-center">
+            <AlertCircle className="mx-auto mb-3 h-9 w-9 text-red-700" aria-hidden="true" />
+            <h3 className="text-lg font-semibold text-gray-950">We couldn&apos;t load properties</h3>
+            <p className="mx-auto mt-2 max-w-lg text-gray-700">
+              The listings service may be starting up. Please try again in a moment.
+            </p>
+            <Button onClick={refetch} className="mt-4 bg-green-800 text-white hover:bg-green-900">
+              <RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {slowLoading && (
+          <p
+            role="status"
+            className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          >
+            {SLOW_LOADING_MESSAGE}
+          </p>
+        )}
+
+        {isInitialLoad && (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+            {[1, 2, 3].map((item) => (
+              <div key={item} className="animate-pulse overflow-hidden rounded-2xl bg-white">
+                <div className="h-56 bg-gray-200" />
+                <div className="space-y-3 p-6">
+                  <div className="h-5 w-2/3 rounded bg-gray-200" />
+                  <div className="h-4 w-1/2 rounded bg-gray-200" />
+                  <div className="h-4 w-1/3 rounded bg-gray-200" />
                 </div>
-                <div className="mb-2">
-                  <div className="text-3xl font-bold text-white mb-1">{stat.value}</div>
-                  <div className="text-gray-300 text-sm">{stat.subtitle}</div>
-                </div>
-                <div className="text-xs text-emerald-300 bg-emerald-500/10 rounded-lg px-2 py-1 inline-block">
-                  {stat.trend}
-                </div>
-              </motion.div>
+              </div>
             ))}
           </div>
+        )}
 
-          {/* Market Trends Chart Section */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className="bg-white/10 backdrop-blur-sm rounded-3xl p-8 border border-white/20"
-          >
-            <div className="grid md:grid-cols-2 gap-6 md:gap-8 items-center">
-              <div>
-                <h3 className="text-xl md:text-2xl font-bold text-white mb-4">
-                  Price Trends by Neighborhood
-                </h3>
-                <p className="text-gray-300 mb-6">
-                  Discover the hottest neighborhoods and emerging markets in Victoria Island, Lagos.
-                </p>
-                
-                <div className="space-y-3 md:space-y-4">
-                  {[
-                    { area: "Back Bay", change: "+15.2%", price: "₦1.2M", trend: "up" },
-                    { area: "Cambridge", change: "+12.8%", price: "₦950K", trend: "up" },
-                    { area: "Beacon Hill", change: "+8.4%", price: "₦1.8M", trend: "up" },
-                    { area: "South End", change: "+6.1%", price: "₦875K", trend: "up" }
-                  ].map((neighborhood) => (
-                    <div key={neighborhood.area} className="flex items-center justify-between p-3 md:p-4 bg-white/5 rounded-xl">
-                      <div className="flex items-center">
-                        <div className="w-2 h-2 bg-emerald-400 rounded-full mr-3"></div>
-                        <span className="text-white font-medium text-sm md:text-base">{neighborhood.area}</span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-emerald-300 font-semibold text-sm md:text-base">{neighborhood.change}</div>
-                        <div className="text-gray-400 text-xs md:text-sm">{neighborhood.price}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="bg-white/5 rounded-2xl p-4 md:p-6">
-                <div className="text-center">
-                  <div className="text-3xl md:text-4xl font-bold text-emerald-300 mb-2">
-                    ₦1.1M
-                  </div>
-                  <div className="text-white text-base md:text-lg mb-1">Average Home Price</div>
-                  <div className="text-gray-400 text-sm mb-6">Victoria Island, Lagos</div>
-                  
-                  {/* Simple visual representation */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-400">Price Range</span>
-                      <span className="text-white">₦450K - ₦2.5M</span>
-                    </div>
-                    <div className="w-full bg-gray-700 rounded-full h-2">
-                      <div className="bg-gradient-to-r from-emerald-600 to-emerald-400 h-2 rounded-full" style={{width: '68%'}}></div>
-                    </div>
-                    <div className="flex justify-between text-xs text-gray-400">
-                      <span>Entry Level</span>
-                      <span>Luxury</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Call to Action */}
-      <section className="py-20 bg-white">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-          >
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-6">
-              Ready to Find Your Dream Property?
-            </h2>
-              <p className="text-lg md:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-              Let our expert team help you navigate Lagos' competitive real estate market. 
-              Get personalized recommendations and exclusive access to new listings.
+        {!loading && !error && properties.length === 0 && (
+          <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center">
+            <SearchX className="mx-auto mb-3 h-10 w-10 text-gray-600" aria-hidden="true" />
+            <h3 className="text-xl font-semibold text-gray-950">
+              {activeFilters.length ? 'No properties match your search' : 'No properties listed right now'}
+            </h3>
+            <p className="mx-auto mt-2 max-w-lg text-gray-700">
+              {activeFilters.length
+                ? 'Try a wider area or remove some filters.'
+                : 'Check back soon, or tell us what kind of property you are looking for.'}
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center max-w-md sm:max-w-none mx-auto">
-              <Button 
-                size="lg" 
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 md:px-8 py-3 md:py-4 rounded-xl shadow-sm w-full sm:w-auto"
-              >
-                Schedule Consultation
-              </Button>
-              <Button 
-                variant="outline" 
-                size="lg" 
-                className="border-emerald-600 text-emerald-600 hover:bg-emerald-50 font-semibold px-6 md:px-8 py-3 md:py-4 rounded-xl w-full sm:w-auto"
-              >
-                Browse All Listings
+            <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
+              {activeFilters.length > 0 && (
+                <Button onClick={clearAll} className="bg-green-800 text-white hover:bg-green-900">
+                  Clear filters
+                </Button>
+              )}
+              <Button asChild variant="outline" className="border-gray-400 bg-white text-gray-950">
+                <Link href="/contact">Contact the team</Link>
               </Button>
             </div>
-          </motion.div>
+          </div>
+        )}
+
+        {properties.length > 0 && (
+          <div className={gridClass(properties.length, viewMode)}>
+            {properties.map((property) => (
+              <PropertyCard key={property.id} property={property} viewMode={viewMode} />
+            ))}
+          </div>
+        )}
+
+        {pagination && pagination.pages > 1 && (
+          <Pagination
+            pagination={pagination}
+            onPageChange={goToPage}
+            onNext={nextPage}
+            onPrevious={previousPage}
+            loading={loading}
+            className="mt-10 justify-center"
+            showInfo
+            showPageNumbers
+          />
+        )}
+      </section>
+
+      {/* Buyer / Renter Assistance Band */}
+      <section className="border-t border-gray-200 bg-white px-4 py-14 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 rounded-2xl bg-green-950 p-8 text-white sm:p-10 lg:flex-row lg:items-center">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-green-200">
+              Tailored property search
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">
+              Not seeing the exact property you need?
+            </h2>
+            <p className="mt-2 text-green-50/90">
+              Tell us your target area in Lagos or Abuja and budget range—our team will help you
+              shortlist matching options and schedule viewings.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-6 font-semibold text-green-950 hover:bg-green-50"
+            >
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
+              Chat on WhatsApp
+            </a>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/60 px-6 font-semibold text-white hover:bg-white/10"
+            >
+              Send a brief
+            </Link>
+          </div>
         </div>
       </section>
-    </div>
+    </main>
   );
-};
+}
 
-export default PropertiesPage;
+export default function PropertiesPageWithSearch() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-stone-50" role="status">
+          <Loader2 className="mx-auto mt-32 h-8 w-8 animate-spin text-green-800" />
+        </div>
+      }
+    >
+      <PropertiesPage />
+    </Suspense>
+  );
+}

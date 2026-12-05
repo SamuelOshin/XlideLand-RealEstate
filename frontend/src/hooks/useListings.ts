@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listingsAPI } from '@/lib/api'
 import { Listing, Property, PaginationInfo, PaginatedResponse } from '@/types'
@@ -24,7 +24,11 @@ export const useListings = (filters?: any, options: PaginationOptions = {}) => {
   // 🔧 FIX: Memoize filters to prevent unnecessary recreations
   const memoizedFilters = useMemo(() => filters || {}, [filters])
 
+  // Ignore responses from superseded requests (e.g. a slow search finishing after a newer one).
+  const requestIdRef = useRef(0)
+
   const fetchListings = useCallback(async (pageNum = currentPage, limitNum = currentLimit) => {
+    const requestId = ++requestIdRef.current
     if (!enabled) {
       setListings([])
       setPagination(null)
@@ -40,6 +44,7 @@ export const useListings = (filters?: any, options: PaginationOptions = {}) => {
       const paginatedFilters = createPaginationParams(pageNum, limitNum, memoizedFilters)
       
       const response = await listingsAPI.getListings(paginatedFilters) as PaginatedResponse<Listing>
+      if (requestId !== requestIdRef.current) return
       setListings(response.results)
       
       // Set pagination from backend response if available
@@ -60,12 +65,13 @@ export const useListings = (filters?: any, options: PaginationOptions = {}) => {
         })
       }
     } catch (err: any) {
+      if (requestId !== requestIdRef.current) return
       setError(err.message || 'Failed to fetch listings')
       console.error('Error fetching listings:', err)
       setListings([])
       setPagination(null)
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [enabled, memoizedFilters]) // 🔧 FIX: Remove currentPage and currentLimit from dependencies
 
@@ -101,17 +107,25 @@ export const useListings = (filters?: any, options: PaginationOptions = {}) => {
     // fetchListings will be called by useEffect when currentPage/currentLimit change
   }, [initialPage, initialLimit]) // 🔧 FIX: Remove fetchListings dependency
 
-  // 🔧 FIX: Only trigger initial fetch, not on every fetchListings change
+  // New filters start again from the first page. The initial load is handled by
+  // the page/limit effect below, so skip the first run to avoid a double fetch.
+  const isFirstFilterRun = useRef(true)
+  useEffect(() => {
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false
+      return
+    }
+    if (currentPage !== initialPage) {
+      setCurrentPage(initialPage) // the page effect fetches
+    } else {
+      fetchListings(initialPage, currentLimit)
+    }
+  }, [enabled, memoizedFilters]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Page/limit changes (and the initial load)
   useEffect(() => {
     fetchListings(currentPage, currentLimit)
-  }, [enabled, memoizedFilters]) // 🔧 FIX: Remove fetchListings from dependencies
-
-  // 🔧 FIX: Separate effect for page/limit changes to avoid infinite loops
-  useEffect(() => {
-    if (enabled) {
-      fetchListings(currentPage, currentLimit)
-    }
-  }, [currentPage, currentLimit])
+  }, [currentPage, currentLimit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refetch = useCallback(() => {
     fetchListings(currentPage, currentLimit)
@@ -134,12 +148,15 @@ export const useListings = (filters?: any, options: PaginationOptions = {}) => {
 }
 
 // Hook for fetching featured listings with pagination
-export const useFeaturedListings = (options: PaginationOptions = {}) => {
-  const { page = 1, limit = 6, enabled = true } = options; // Default 6 for featured
+export const useFeaturedListings = (
+  options: PaginationOptions & { initialData?: PaginatedResponse<Listing> | null } = {}
+) => {
+  const { page = 1, limit = 6, enabled = true, initialData } = options; // Default 6 for featured
 
   const {
     data: response,
     isLoading: loading,
+    isFetching: fetching,
     error,
     refetch,
   } = useQuery({
@@ -152,6 +169,8 @@ export const useFeaturedListings = (options: PaginationOptions = {}) => {
       return result;
     },
     enabled,
+    // Server-rendered (cached) listings show instantly; no loading state.
+    initialData: initialData ?? undefined,
     staleTime: 15 * 60 * 1000, // 15 minutes - increased to prevent continuous hits
     gcTime: 30 * 60 * 1000, // 30 minutes
     retry: (failureCount, err: any) => {
@@ -186,6 +205,7 @@ export const useFeaturedListings = (options: PaginationOptions = {}) => {
   return {
     featuredListings,
     loading,
+    fetching,
     error: error?.message || null,
     pagination,
     refetch,

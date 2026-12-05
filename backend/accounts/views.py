@@ -228,7 +228,7 @@ def user_analytics(request):
             'views': viewed_properties,
             'favorites_added': UserActivity.objects.filter(
                 user=user,
-                activity_type='favorite_added',
+                activity_type='property_saved',
                 created_at__gte=start_date
             ).count(),
         },
@@ -248,24 +248,42 @@ class UserFavoriteViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return UserFavorite.objects.filter(user=self.request.user)
+        queryset = UserFavorite.objects.filter(user=self.request.user).select_related(
+            'listing'
+        ).order_by('-created_at', '-pk')
+        # ?listing_id=<id> answers "has this user saved this property?" in one request.
+        listing_id = self.request.query_params.get('listing_id')
+        if listing_id is not None:
+            queryset = queryset.filter(listing_id=listing_id) if listing_id.isdigit() else queryset.none()
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        listing_id = serializer.validated_data['listing_id']
+
+        # Saving twice is not an error: return the existing favourite.
+        existing = self.get_queryset().filter(listing_id=listing_id).first()
+        if existing:
+            return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
         favorite = serializer.save(user=self.request.user)
-        
-        # Log activity
+
         UserActivity.objects.create(
             user=self.request.user,
-            activity_type='favorite_added',
-            description=f'Added property "{favorite.property.title}" to favorites'
+            activity_type='property_saved',
+            description=f'Added property "{favorite.listing.title}" to favorites'
         )
 
     def perform_destroy(self, instance):
-        # Log activity
         UserActivity.objects.create(
             user=self.request.user,
-            activity_type='favorite_removed',
-            description=f'Removed property "{instance.property.title}" from favorites'
+            activity_type='property_removed',
+            description=f'Removed property "{instance.listing.title}" from favorites'
         )
         instance.delete()
 
@@ -867,7 +885,6 @@ def get_user_files(request):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-@api_view(['GET'])
 def get_property_images(request, property_id):
     """
     Get all images for a specific property with pagination

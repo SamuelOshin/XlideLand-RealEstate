@@ -209,6 +209,7 @@ export interface ContactFormData {
   contact_type?: string
   listing?: string
   listing_id?: number
+  user_id?: number
 }
 
 export interface ContactStats {
@@ -330,22 +331,27 @@ export interface Tour {
 }
 
 export interface Conversation {
-  id: number;
+  id: string;
   participants: User[];
-  property?: Property;
+  listing?: Property | null;
   subject: string;
   created_at: string;
   updated_at: string;
-  last_message?: Message;
+  is_archived: boolean;
+  latest_message?: Message | null;
+  unread_count: number;
 }
 
 export interface Message {
-  id: number;
-  conversation: number;
-  sender: User;
+  id: string;
+  conversation: string;
+  sender: number;
+  sender_name: string;
+  sender_username: string;
   content: string;
   is_read: boolean;
-  timestamp: string;
+  read_at?: string | null;
+  created_at: string;
 }
 
 export interface Notification {

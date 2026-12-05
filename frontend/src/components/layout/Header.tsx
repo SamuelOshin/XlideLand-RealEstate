@@ -16,7 +16,6 @@ import {
   ChevronDown,
   Home,
   Building2,
-  Users,
   MessageCircle,
   Phone,
   Menu,
@@ -25,14 +24,25 @@ import {
   BarChart3
 } from 'lucide-react';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { propertiesHref } from '@/lib/listingFilters';
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const pathname = usePathname();
+  const router = useRouter();
   const { user, isAuthenticated, logout, role } = useAuth();
   const { redirectToLogin, redirectToRegister } = useRequireAuth();
+
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.push(propertiesHref({ query: searchQuery }));
+    setSearchQuery('');
+    setIsSearchOpen(false);
+    setIsMenuOpen(false);
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -41,6 +51,13 @@ const Header = () => {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  const hasDarkHero =
+    pathname === '/' ||
+    pathname === '/about' ||
+    pathname === '/contact' ||
+    Boolean(pathname?.startsWith('/properties'));
+  const solidHeader = isScrolled || !hasDarkHero;
 
   const navigation = [
     { name: 'Home', href: '/', current: pathname === '/', icon: Home },
@@ -71,7 +88,7 @@ const Header = () => {
   return (
     <header 
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled 
+        solidHeader 
           ? 'bg-white/95 backdrop-blur-md shadow-lg border-b border-gray-200' 
           : 'bg-transparent'
       }`}
@@ -81,7 +98,7 @@ const Header = () => {
            {/* Logo */}          <div className="flex-shrink-0 z-10">
             <InstantLoadingLink href="/" className="flex items-center space-x-2 group">
             <div className={`relative p-2 rounded-lg transition-all duration-300 ${
-              isScrolled 
+              solidHeader 
                 ? 'bg-transparent' 
                 : 'bg-white/10 backdrop-blur-sm shadow-lg'
             }`}>
@@ -100,11 +117,11 @@ const Header = () => {
                 href={item.href}
                 className={`relative font-medium transition-all duration-300 group px-4 py-2 rounded-full ${
                   item.current
-                    ? isScrolled
-                      ? 'bg-green-600 text-white hover:bg-green-700 shadow-md'
+                    ? solidHeader
+                      ? 'bg-green-800 text-white hover:bg-green-900 shadow-md'
                       : 'text-green-300 hover:text-white'
-                    : isScrolled
-                    ? 'text-slate-800 hover:text-green-600 font-semibold hover:bg-gray-100'
+                    : solidHeader
+                    ? 'text-slate-800 hover:text-green-900 font-semibold hover:bg-gray-100'
                     : 'text-white hover:text-green-300'
                 }`}
               >
@@ -126,25 +143,33 @@ const Header = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => setIsSearchOpen(!isSearchOpen)}
+                aria-label={isSearchOpen ? 'Close property search' : 'Open property search'}
+                aria-expanded={isSearchOpen}
+                aria-controls="header-property-search"
                 className={`p-2 rounded-full transition-all duration-300 ${
-                  isScrolled 
+                  solidHeader 
                     ? 'hover:bg-gray-100 text-gray-900' 
                     : 'hover:bg-white/10 text-white'
                 }`}
               >
-                <Search className="h-5 w-5" />
+                <Search className="h-5 w-5" aria-hidden="true" />
               </Button>
               
               {isSearchOpen && (
-                <div className="absolute top-full right-0 mt-2 w-80 p-4 bg-white rounded-xl shadow-xl border border-gray-200 z-50">
+                <form id="header-property-search" onSubmit={submitSearch} role="search" aria-label="Search properties" className="absolute top-full right-0 mt-2 w-80 p-4 bg-white rounded-xl shadow-xl border border-gray-200 z-50">
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <label htmlFor="header-search-input" className="sr-only">Search properties</label>
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
                     <Input
+                      id="header-search-input"
                       placeholder="Search properties..."
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
                       className="pl-10 pr-4"
                     />
                   </div>
-                </div>
+                  <Button type="submit" className="mt-3 w-full bg-green-800 text-white hover:bg-green-900">Search</Button>
+                </form>
               )}
             </div>
 
@@ -153,28 +178,33 @@ const Header = () => {
               <>
                 {/* Favorites */}
                 <Button
+                  asChild
                   variant="ghost"
                   size="sm"
+                  aria-label="Saved properties"
                   className={`p-2 rounded-full transition-all duration-300 ${
-                    isScrolled 
+                    solidHeader 
                       ? 'hover:bg-gray-100 text-gray-900' 
                       : 'hover:bg-white/10 text-white'
                   }`}
                 >
-                  <Heart className="h-5 w-5" />
+                  <InstantLoadingLink href="/dashboard/properties/saved">
+                    <Heart className="h-5 w-5" aria-hidden="true" />
+                  </InstantLoadingLink>
                 </Button>
 
                 {/* Notifications */}
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label="Notifications"
                   className={`p-2 rounded-full relative transition-all duration-300 ${
-                    isScrolled 
+                    solidHeader 
                       ? 'hover:bg-gray-100 text-gray-900' 
                       : 'hover:bg-white/10 text-white'
                   }`}
                 >
-                  <Bell className="h-5 w-5" />
+                  <Bell className="h-5 w-5" aria-hidden="true" />
                   <span className="absolute -top-1 -right-1 h-3 w-3 bg-red-500 rounded-full"></span>
                 </Button>
               </>
@@ -188,8 +218,10 @@ const Header = () => {
                     variant="ghost"
                     size="sm"
                     onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                    aria-label="Toggle account menu"
+                    aria-expanded={isUserMenuOpen}
                     className={`flex items-center space-x-2 px-3 py-2 rounded-full transition-all duration-300 ${
-                      isScrolled 
+                      solidHeader 
                         ? 'hover:bg-gray-100 text-gray-900' 
                         : 'hover:bg-white/10 text-white'
                     }`}
@@ -211,7 +243,7 @@ const Header = () => {
                         </div>
                       </div>
                     </div>
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   </Button>
                   
                   {isUserMenuOpen && (
@@ -270,8 +302,8 @@ const Header = () => {
                   <button
                     onClick={redirectToLogin}
                     className={`px-4 py-2 rounded-full font-medium transition-all duration-300 ${
-                      isScrolled
-                        ? 'text-gray-700 hover:text-green-600 hover:bg-gray-100'
+                      solidHeader
+                        ? 'text-gray-700 hover:text-green-900 hover:bg-gray-100'
                         : 'text-white hover:text-green-300 hover:bg-white/10'
                     }`}
                   >
@@ -280,8 +312,8 @@ const Header = () => {
                   <button
                     onClick={redirectToRegister}
                     className={`px-4 py-2 rounded-full font-medium transition-all duration-300 ${
-                      isScrolled
-                        ? 'bg-green-600 hover:bg-green-700 text-white'
+                      solidHeader
+                        ? 'bg-green-800 hover:bg-green-900 text-white'
                         : 'bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm'
                     }`}
                   >
@@ -293,14 +325,13 @@ const Header = () => {
 
             {/* CTA Button */}
             {isAuthenticated && (
-              <Button 
-                className={`px-6 py-2 rounded-full font-medium shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 ${
-                  isScrolled
-                    ? 'bg-green-600 hover:bg-green-700 text-white border border-green-600'
-                    : 'bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white'
-                }`}
+              <Button
+                asChild
+                className="px-6 py-2 rounded-full font-medium shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 bg-green-800 hover:bg-green-900 text-white"
               >
-                {role === 'seller' || role === 'admin' ? 'List Property' : 'Contact Agent'}
+                <InstantLoadingLink href={role === 'seller' || role === 'admin' ? '/dashboard/properties/listed' : '/contact'}>
+                  {role === 'seller' || role === 'admin' ? 'List Property' : 'Contact Agent'}
+                </InstantLoadingLink>
               </Button>
             )}
           </div>
@@ -311,13 +342,16 @@ const Header = () => {
               variant="ghost"
               size="sm"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
+              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-navigation"
               className={`p-2 rounded-lg transition-colors min-h-[44px] min-w-[44px] ${
-                isScrolled 
+                solidHeader 
                   ? 'hover:bg-gray-100 text-gray-700' 
                   : 'hover:bg-white/10 text-white'
               }`}
             >
-              <Menu className="h-6 w-6" />
+              <Menu className="h-6 w-6" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -325,7 +359,7 @@ const Header = () => {
 
       {/* Mobile Navigation */}
       {isMenuOpen && (
-        <div className="lg:hidden bg-white border-t border-gray-200 shadow-lg">          <div className="px-4 pt-4 pb-6 space-y-3">
+        <div id="mobile-navigation" className="lg:hidden bg-white border-t border-gray-200 shadow-lg">          <div className="px-4 pt-4 pb-6 space-y-3">
             {navigation.map((item) => (
               <InstantLoadingLink
                 key={item.name}
@@ -344,13 +378,20 @@ const Header = () => {
             
             {/* Mobile Search */}
             <div className="pt-4 border-t border-gray-200">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <form onSubmit={submitSearch} role="search" aria-label="Search properties">
+                <div className="relative">
+                <label htmlFor="mobile-search-input" className="sr-only">Search properties</label>
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" aria-hidden="true" />
                 <Input
+                  id="mobile-search-input"
                   placeholder="Search properties..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
                   className="pl-12 pr-4 h-12 text-base"
                 />
-              </div>
+                </div>
+                <Button type="submit" className="mt-2 w-full bg-green-800 text-white hover:bg-green-900">Search</Button>
+              </form>
             </div>
 
             {/* Mobile User Section */}
@@ -375,7 +416,7 @@ const Header = () => {
                   </div>                    <InstantLoadingLink
                     href="/dashboard"
                     onClick={() => setIsMenuOpen(false)}
-                    className="flex items-center w-full px-4 py-3 text-left bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium"
+                    className="flex items-center w-full px-4 py-3 text-left bg-green-800 hover:bg-green-900 text-white rounded-lg font-medium"
                   >
                     <BarChart3 className="h-5 w-5 mr-3" />
                     Dashboard
@@ -407,7 +448,7 @@ const Header = () => {
                       setIsMenuOpen(false)
                       redirectToRegister()
                     }}
-                    className="text-center px-4 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium"
+                    className="text-center px-4 py-3 bg-green-800 hover:bg-green-900 text-white rounded-lg font-medium"
                   >
                     Sign Up
                   </button>

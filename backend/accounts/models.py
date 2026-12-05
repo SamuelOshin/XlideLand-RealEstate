@@ -2,7 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User
 from listings.models import Listing
 from realtors.models import Realtor
-from datetime import datetime
+from django.utils import timezone
 import uuid
 
 
@@ -83,7 +83,7 @@ class Tour(models.Model):
     
     def save(self, *args, **kwargs):
         if not self.confirmation_code:
-            self.confirmation_code = f"XL{datetime.now().year}-{str(uuid.uuid4())[:6].upper()}"
+            self.confirmation_code = f"XL{timezone.now().year}-{str(uuid.uuid4())[:6].upper()}"
         super().save(*args, **kwargs)
     
     def __str__(self):
@@ -322,7 +322,7 @@ class FileUpload(models.Model):
     def soft_delete(self):
         """Mark file as deleted without removing record"""
         self.upload_status = 'deleted'
-        self.deleted_at = datetime.now()
+        self.deleted_at = timezone.now()
         self.save()
 
 
