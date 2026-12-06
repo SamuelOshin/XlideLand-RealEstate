@@ -2,7 +2,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from realtors.models import Realtor
-from .models import Listing
+from .models import Listing, PropertyModeration
+from .serializers import PropertyModerationUpdateSerializer
 
 
 class ListingListFilterTests(TestCase):
@@ -58,3 +59,30 @@ class ListingListFilterTests(TestCase):
         self.assertEqual(self.titles('?ordering=price'), ['Ikeja Flat', 'Lekki Duplex', 'Maitama Villa'])
         self.assertEqual(self.titles('?ordering=-bedrooms')[0], 'Maitama Villa')
         self.assertEqual(self.titles('?ordering=-is_featured')[0], 'Maitama Villa')
+
+
+class PropertyModerationUpdateSerializerTests(TestCase):
+    """Ensure PropertyModerationUpdateSerializer targets PropertyModeration and sets reviewed_date."""
+
+    def test_meta_model_and_update_sets_reviewed_date(self):
+        self.assertIs(PropertyModerationUpdateSerializer.Meta.model, PropertyModeration)
+        realtor = Realtor.objects.create(
+            name='Test Realtor', photo='photos/test.jpg', phone='0800', email='mod@example.com'
+        )
+        listing = Listing.objects.create(
+            realtor=realtor, title='Moderation Duplex', address='1 Mod Road', city='Lekki',
+            state='Lagos', zipcode='100001', price=250000, bedrooms=3, bathrooms=3, sqft=2100
+        )
+        moderation = PropertyModeration.objects.create(listing=listing)
+        self.assertIsNone(moderation.reviewed_date)
+
+        serializer = PropertyModerationUpdateSerializer(
+            instance=moderation,
+            data={'status': 'approved', 'notes': 'Verified'},
+            partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+        self.assertEqual(updated.status, 'approved')
+        self.assertEqual(updated.notes, 'Verified')
+        self.assertIsNotNone(updated.reviewed_date)

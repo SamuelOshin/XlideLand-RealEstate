@@ -6,7 +6,7 @@ from listings.models import Listing
 from realtors.models import Realtor
 from .models import (
     UserProfile, UserFavorite, Tour, Conversation, Message, 
-    PropertyAlert, Document, Notification, UserActivity, FileUpload, FileUploadSession
+    PropertyAlert, Document, Notification, UserActivity, FileUpload
 )
 
 
@@ -382,16 +382,6 @@ class DashboardStatsSerializer(serializers.Serializer):
     recent_activity_count = serializers.IntegerField()
 
 
-class DashboardDataSerializer(serializers.Serializer):
-    """Main dashboard data serializer"""
-    user = UserProfileSerializer()
-    stats = DashboardStatsSerializer()
-    recent_activities = UserActivitySerializer(many=True)
-    recommended_properties = ListingSerializer(many=True)
-    upcoming_tours = TourSerializer(many=True)
-    unread_notifications = NotificationSerializer(many=True)
-
-
 class AdminUserManagementSerializer(serializers.ModelSerializer):
     """
     Comprehensive serializer for admin user management with profile information
@@ -447,18 +437,3 @@ class FileUploadSerializer(serializers.ModelSerializer):
             'uploaded_at', 'updated_at', 'is_image'
         ]
         read_only_fields = ['id', 'uploaded_at', 'updated_at', 'file_size_mb', 'is_image']
-
-
-class FileUploadSessionSerializer(serializers.ModelSerializer):
-    """
-    Serializer for file upload sessions
-    """
-    
-    class Meta:
-        model = FileUploadSession
-        fields = [
-            'id', 'session_name', 'upload_type', 'total_files', 
-            'uploaded_files', 'failed_files', 'session_status',
-            'property_id', 'listing', 'created_at', 'updated_at', 'completed_at'
-        ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'completed_at']

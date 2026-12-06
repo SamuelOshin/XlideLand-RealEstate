@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Listing, PropertyCategory, PropertyFeature, 
-    ListingAnalytics, ListingView, PriceHistory, RealtorReview
+    ListingAnalytics, PriceHistory, RealtorReview
 )
 
 class ListingAnalyticsInline(admin.StackedInline):

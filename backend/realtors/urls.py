@@ -11,7 +11,4 @@ urlpatterns = [
     path('<int:id>/update/', views.RealtorUpdateAPIView.as_view(), name='realtor-update'),
     path('<int:id>/delete/', views.RealtorDeleteAPIView.as_view(), name='realtor-delete'),
     path('mvp/', views.mvp_realtors, name='mvp-realtors'),
-    
-    # Legacy endpoints (for backwards compatibility)
-    path('legacy/', views.index, name='legacy-index'),
 ]

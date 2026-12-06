@@ -65,19 +65,3 @@ def mvp_realtors(request):
             {'error': 'Failed to fetch MVP realtors'}, 
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
-
-
-# Legacy Django views for backwards compatibility
-from django.shortcuts import render
-
-def index(request):
-    """Legacy Django view - kept for backwards compatibility"""
-    realtors = Realtor.objects.order_by('-hire_date')
-    mvp_realtors = Realtor.objects.filter(is_mvp=True)
-
-    context = {
-        'realtors': realtors,
-        'mvp_realtors': mvp_realtors
-    }
-
-    return render(request, 'realtors/realtors.html', context)

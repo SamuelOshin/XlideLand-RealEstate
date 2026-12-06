@@ -21,9 +21,4 @@ urlpatterns = [
     path('admin/moderation/<int:moderation_id>/approve/', views.approve_property, name='approve-property'),
     path('admin/moderation/<int:moderation_id>/reject/', views.reject_property, name='reject-property'),
     path('admin/moderation/<int:moderation_id>/flag/', views.flag_property, name='flag-property'),
-    
-    # Legacy endpoints (for backwards compatibility)
-    path('legacy/', views.index, name='legacy-index'),
-    path('legacy/<int:listing_id>/', views.listing, name='legacy-listing'),
-    path('legacy/search/', views.search, name='legacy-search'),
 ]

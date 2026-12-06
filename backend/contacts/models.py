@@ -142,7 +142,3 @@ class NotificationQueue(models.Model):
         self.error_message = error_message
         self.retry_count += 1
         self.save()
-    
-    def should_retry(self):
-        """Check if task should be retried"""
-        return self.retry_count < self.max_retries and self.status == 'failed'
