@@ -4,10 +4,14 @@ from rest_framework import generics, filters, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, IsAdminUser
 from rest_framework.response import Response
-from rest_framework.pagination import PageNumberPagination
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Q
 from django.utils import timezone
+from core.pagination import (
+    FeaturedPagination,
+    SearchPagination,
+    StandardResultsSetPagination,
+)
 from .models import Listing, PropertyModeration
 from .serializers import (
     ListingSerializer, 
@@ -19,91 +23,13 @@ from .serializers import (
 )
 
 
-class CustomPagination(PageNumberPagination):
-    """
-    Custom pagination class for property listings
-    """
-    page_size = 12  # Default listings per page
-    page_size_query_param = 'limit'
-    max_page_size = 100
-    page_query_param = 'page'
-
-    def get_paginated_response(self, data):
-        return Response({
-            'results': data,
-            'count': self.page.paginator.count,
-            'pagination': {
-                'page': self.page.number,
-                'limit': self.page_size,
-                'total': self.page.paginator.count,
-                'pages': self.page.paginator.num_pages,
-                'has_next': self.page.has_next(),
-                'has_previous': self.page.has_previous(),
-                'next_page': self.page.next_page_number() if self.page.has_next() else None,
-                'previous_page': self.page.previous_page_number() if self.page.has_previous() else None,
-            }
-        })
-
-
-class FeaturedListingsPagination(PageNumberPagination):
-    """
-    Custom pagination class for featured listings
-    """
-    page_size = 6  # Default 6 featured listings per page
-    page_size_query_param = 'limit'
-    max_page_size = 20
-    page_query_param = 'page'
-
-    def get_paginated_response(self, data):
-        return Response({
-            'results': data,
-            'count': self.page.paginator.count,
-            'pagination': {
-                'page': self.page.number,
-                'limit': self.page_size,
-                'total': self.page.paginator.count,
-                'pages': self.page.paginator.num_pages,
-                'has_next': self.page.has_next(),
-                'has_previous': self.page.has_previous(),
-                'next_page': self.page.next_page_number() if self.page.has_next() else None,
-                'previous_page': self.page.previous_page_number() if self.page.has_previous() else None,
-            }
-        })
-
-
-class SearchListingsPagination(PageNumberPagination):
-    """
-    Custom pagination class for search results
-    """
-    page_size = 15  # Default 15 search results per page
-    page_size_query_param = 'limit'
-    max_page_size = 50
-    page_query_param = 'page'
-
-    def get_paginated_response(self, data):
-        return Response({
-            'results': data,
-            'count': self.page.paginator.count,
-            'pagination': {
-                'page': self.page.number,
-                'limit': self.page_size,
-                'total': self.page.paginator.count,
-                'pages': self.page.paginator.num_pages,
-                'has_next': self.page.has_next(),
-                'has_previous': self.page.has_previous(),
-                'next_page': self.page.next_page_number() if self.page.has_next() else None,
-                'previous_page': self.page.previous_page_number() if self.page.has_previous() else None,
-            }
-        })
-
-
 class ListingListAPIView(generics.ListAPIView):
     """
     List all published listings with search, filter, and pagination capabilities
     """
     queryset = Listing.objects.filter(is_published=True).order_by('-list_date')
     serializer_class = ListingListSerializer
-    pagination_class = CustomPagination
+    pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['city', 'state', 'bedrooms', 'bathrooms', 'realtor', 'is_featured']
     search_fields = ['title', 'description', 'address', 'city', 'state', 'neighborhood']
@@ -202,7 +128,7 @@ class FeaturedListingsAPIView(generics.ListAPIView):
     Get featured listings with pagination
     """
     serializer_class = ListingListSerializer
-    pagination_class = FeaturedListingsPagination
+    pagination_class = FeaturedPagination
     
     def get_queryset(self):
         # Get listings marked as featured first, then MVP realtors, then latest
@@ -288,7 +214,7 @@ class SearchListingsAPIView(generics.ListAPIView):
     Advanced search for listings with pagination
     """
     serializer_class = ListingListSerializer
-    pagination_class = SearchListingsPagination
+    pagination_class = SearchPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['city', 'state', 'bedrooms', 'bathrooms', 'realtor', 'is_featured', 'property_type', 'listing_type']
     search_fields = ['title', 'description', 'address', 'city', 'state']
