@@ -112,18 +112,15 @@ export default function CTASection() {
     >
       <div className="mx-auto grid max-w-7xl items-center gap-10 rounded-3xl bg-green-950 p-6 text-white shadow-xl sm:p-10 lg:grid-cols-[1.05fr_0.95fr] lg:p-14">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-green-200">
-            Personal property consultation
-          </p>
           <h2
             id="contact-cta-heading"
-            className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+            className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
           >
             Tell us what you&apos;re looking for.
           </h2>
           <p className="mt-4 max-w-xl text-lg leading-relaxed text-green-50/90">
-            Share your preferred area and budget to request a callback from the XlideLand team, or
-            message us directly on WhatsApp for immediate guidance.
+            Share your property type and budget to request a callback, or message the XlideLand team
+            directly on WhatsApp.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -163,7 +160,7 @@ export default function CTASection() {
             <h3 className="text-xl font-semibold text-gray-950">Request a callback</h3>
           </div>
           <p className="mt-1 text-sm text-gray-700">
-            Leave your contact details and preferences—our team will follow up directly.
+            Share your contact details and preferences. We&apos;ll review your request and follow up.
           </p>
 
           {status === 'sent' && (
@@ -172,7 +169,10 @@ export default function CTASection() {
               className="mt-4 flex items-start gap-2.5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-950"
             >
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-700" aria-hidden="true" />
-              <p>Consultation request received. The XlideLand team will reach out shortly.</p>
+              <p>
+                Consultation request received. The XlideLand team will follow up using your submitted
+                contact details.
+              </p>
             </div>
           )}
 

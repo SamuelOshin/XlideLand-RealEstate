@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import HeroSection from '@/components/sections/HeroSection';
 import FeaturedProperties from '@/components/sections/FeaturedProperties';
+import BrowseIntentSection from '@/components/sections/BrowseIntentSection';
 import BrowseAreasSection from '@/components/sections/BrowseAreasSection';
 import HowItWorksSection from '@/components/sections/HowItWorksSection';
 import AboutSection from '@/components/sections/AboutSection';
@@ -25,6 +26,7 @@ export default async function Home() {
     <main className="min-h-screen">
       <HeroSection />
       <FeaturedProperties initialData={featured} />
+      <BrowseIntentSection />
       <BrowseAreasSection />
       <HowItWorksSection />
       <AboutSection />

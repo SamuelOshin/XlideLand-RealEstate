@@ -12,6 +12,7 @@ export interface SearchFilters {
   /** City, neighbourhood or address text. */
   location?: string;
   propertyType?: string;
+  listingType?: ListingType;
   minPrice?: number;
   maxPrice?: number;
   /** "At least" counts, e.g. 3 means 3+. */
@@ -20,6 +21,13 @@ export interface SearchFilters {
   minArea?: number;
   maxArea?: number;
 }
+
+export const LISTING_TYPES = [
+  { value: 'sale', label: 'For sale' },
+  { value: 'rent', label: 'For rent' },
+] as const;
+
+export type ListingType = (typeof LISTING_TYPES)[number]['value'];
 
 export type SortOption = 'newest' | 'price-low' | 'price-high' | 'bedrooms' | 'area' | 'featured';
 
@@ -60,6 +68,7 @@ const URL_KEYS: Record<keyof SearchFilters, string> = {
   query: 'q',
   location: 'location',
   propertyType: 'type',
+  listingType: 'listing_type',
   minPrice: 'min_price',
   maxPrice: 'max_price',
   bedrooms: 'beds',
@@ -85,6 +94,9 @@ export function cleanFilters(filters: SearchFilters): SearchFilters {
   for (const key of NUMBER_KEYS) {
     const v = toPositiveNumber(filters[key]);
     if (v !== undefined) out[key] = v;
+  }
+  if (filters.listingType === 'sale' || filters.listingType === 'rent') {
+    out.listingType = filters.listingType;
   }
   // A reversed range is almost always a typo; swap rather than return nothing.
   if (out.minPrice && out.maxPrice && out.minPrice > out.maxPrice) {
@@ -112,6 +124,8 @@ export function filtersFromSearchParams(params: ParamsLike): SearchFilters {
     const v = toPositiveNumber(params.get(URL_KEYS[key]));
     if (v !== undefined) raw[key] = v;
   }
+  const listingType = params.get(URL_KEYS.listingType);
+  if (listingType === 'sale' || listingType === 'rent') raw.listingType = listingType;
   return cleanFilters(raw);
 }
 
@@ -149,6 +163,7 @@ export function toListingApiParams(filters: SearchFilters, sort: SortOption = 'n
   const search = [clean.location, clean.query].filter(Boolean).join(' ');
   if (search) params.search = search;
   if (clean.propertyType) params.property_type = clean.propertyType;
+  if (clean.listingType) params.listing_type = clean.listingType;
   if (clean.minPrice) params.min_price = String(clean.minPrice);
   if (clean.maxPrice) params.max_price = String(clean.maxPrice);
   if (clean.bedrooms) params.min_bedrooms = String(clean.bedrooms);
@@ -174,6 +189,10 @@ export function describeFilters(filters: SearchFilters): { key: keyof SearchFilt
   if (clean.propertyType) {
     const type = PROPERTY_TYPES.find(t => t.value === clean.propertyType);
     out.push({ key: 'propertyType', label: type?.label ?? clean.propertyType });
+  }
+  if (clean.listingType) {
+    const type = LISTING_TYPES.find(t => t.value === clean.listingType);
+    if (type) out.push({ key: 'listingType', label: type.label });
   }
   if (clean.minPrice) out.push({ key: 'minPrice', label: `From ${naira.format(clean.minPrice)}` });
   if (clean.maxPrice) out.push({ key: 'maxPrice', label: `Up to ${naira.format(clean.maxPrice)}` });
