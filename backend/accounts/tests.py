@@ -12,8 +12,8 @@ from core.permissions import (
 )
 from listings.models import Listing
 from realtors.models import Realtor
-from .models import Notification, Tour, UserFavorite, UserProfile
-from .services.auth import login_or_register_google_user
+from .models import Conversation, Notification, Tour, UserFavorite, UserProfile
+from .services.auth import OAuthError, login_or_register_google_user
 
 
 class UserFavoriteAPITests(TestCase):
@@ -135,6 +135,89 @@ class TourAPITests(TestCase):
         self.assertEqual(cancel_res.status_code, 200, cancel_res.content)
         self.assertEqual(Tour.objects.get(pk=tour_id).status, 'cancelled')
 
+    def test_unknown_listing_id_returns_400(self):
+        scheduled_at = (timezone.now() + timedelta(days=2)).isoformat()
+        response = self.client.post(
+            '/api/accounts/tours/',
+            {'listing_id': 999999, 'date': scheduled_at, 'tour_type': 'in-person'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('listing_id', response.json())
+
+
+class ConversationAPITests(TestCase):
+    """Tests for starting conversations, listing messages, and sending replies."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.buyer = User.objects.create_user('conv_buyer', 'cbuyer@example.com', 'pass12345')
+        cls.seller = User.objects.create_user('conv_seller', 'cseller@example.com', 'pass12345')
+        cls.realtor = Realtor.objects.create(
+            user=cls.seller, name='Conv Agent', photo='photos/c.jpg', phone='0800', email='cseller@example.com'
+        )
+        cls.listing = Listing.objects.create(
+            realtor=cls.realtor, title='Conv Loft', address='5 Rd', city='Lagos',
+            state='Lagos', zipcode='100001', price=150000, bedrooms=2, bathrooms=2, sqft=1100,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.buyer)
+
+    def test_start_conversation_messages_and_send_message(self):
+        res = self.client.post(
+            '/api/accounts/conversations/start/',
+            {'other_user_id': self.seller.id, 'property_id': self.listing.id, 'message': 'Is it available?'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        conv_id = res.json()['id']
+        self.assertEqual(res.json()['unread_count'], 0)
+
+        # Calling start again with a follow-up message appends it to the existing conversation
+        res_again = self.client.post(
+            '/api/accounts/conversations/start/',
+            {'other_user_id': self.seller.id, 'property_id': self.listing.id, 'message': 'Can I visit Friday?'},
+            format='json',
+        )
+        self.assertEqual(res_again.status_code, 200, res_again.content)
+        self.assertEqual(res_again.json()['id'], conv_id)
+
+        msgs_res = self.client.get(f'/api/accounts/conversations/{conv_id}/messages/')
+        self.assertEqual(msgs_res.status_code, 200)
+        self.assertEqual(len(msgs_res.json()), 2)
+
+        send_res = self.client.post(
+            f'/api/accounts/conversations/{conv_id}/send_message/',
+            {'content': 'Thanks!'},
+            format='json',
+        )
+        self.assertEqual(send_res.status_code, 201)
+        self.assertEqual(Conversation.objects.get(pk=conv_id).messages.count(), 3)
+
+    def test_invalid_ids_and_self_conversation_return_400(self):
+        bad_user = self.client.post(
+            '/api/accounts/conversations/start/',
+            {'other_user_id': 'not-an-int'},
+            format='json',
+        )
+        self.assertEqual(bad_user.status_code, 400)
+
+        bad_prop = self.client.post(
+            '/api/accounts/conversations/start/',
+            {'other_user_id': self.seller.id, 'property_id': 'abc'},
+            format='json',
+        )
+        self.assertEqual(bad_prop.status_code, 400)
+
+        self_conv = self.client.post(
+            '/api/accounts/conversations/start/',
+            {'other_user_id': self.buyer.id, 'property_id': self.listing.id},
+            format='json',
+        )
+        self.assertEqual(self_conv.status_code, 400)
+
 
 class DashboardStatsAPITests(TestCase):
     """Ensure seller dashboard stats accurately count listings linked to their Realtor profile."""
@@ -213,6 +296,59 @@ class GoogleOAuthServiceTests(TestCase):
         profile = UserProfile.objects.get(user=existing)
         self.assertEqual(profile.google_id, 'gid-99999')
         self.assertTrue(profile.is_google_user)
+
+    def test_rejects_missing_google_id_and_inactive_users(self):
+        UserProfile.objects.create(
+            user=User.objects.create_user('non_google', 'ng@example.com', 'pass12345')
+        )
+        with self.assertRaises(OAuthError) as ctx:
+            login_or_register_google_user({'google_id': None, 'email': 'ng@example.com'})
+        self.assertEqual(ctx.exception.status_code, 401)
+
+        inactive = User.objects.create_user(
+            'inactive_oauth', 'inactive@example.com', 'pass12345', is_active=False
+        )
+        UserProfile.objects.create(user=inactive, google_id='gid-inactive', is_google_user=True)
+        with self.assertRaises(OAuthError) as ctx:
+            login_or_register_google_user({'google_id': 'gid-inactive', 'email': 'inactive@example.com'})
+        self.assertEqual(ctx.exception.status_code, 403)
+
+
+class ValidationEdgeCaseTests(TestCase):
+    """Regression tests for analytics bounds, property image pagination, and file metadata validation."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user('edge_user', 'edge@example.com', 'pass12345')
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_analytics_days_bounds(self):
+        for bad_days in ('999999999', '0', '-5', 'abc'):
+            res = self.client.get(f'/api/accounts/dashboard/analytics/?days={bad_days}')
+            self.assertEqual(res.status_code, 400, f'days={bad_days} -> {res.content}')
+
+        ok_res = self.client.get('/api/accounts/dashboard/analytics/?days=30')
+        self.assertEqual(ok_res.status_code, 200)
+
+    def test_property_images_pagination_bounds(self):
+        for query in ('limit=0', 'limit=-1', 'page=0'):
+            res = self.client.get(f'/api/accounts/properties/1/images/?{query}')
+            self.assertEqual(res.status_code, 400, f'{query} -> {res.content}')
+
+        ok_res = self.client.get('/api/accounts/properties/1/images/?page=1&limit=10')
+        self.assertEqual(ok_res.status_code, 200)
+
+    def test_file_metadata_and_upload_session_reject_invalid_payloads_cleanly(self):
+        meta_res = self.client.post('/api/accounts/files/store-metadata/', {}, format='json')
+        self.assertEqual(meta_res.status_code, 400)
+        self.assertNotIn('NOT NULL', meta_res.json()['error'])
+
+        sess_res = self.client.post('/api/accounts/upload-sessions/', {}, format='json')
+        self.assertEqual(sess_res.status_code, 400)
+        self.assertNotIn('int() argument', sess_res.json()['error'])
 
 
 class CorePermissionsTests(TestCase):

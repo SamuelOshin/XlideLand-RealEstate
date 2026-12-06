@@ -28,6 +28,8 @@ def user_analytics(request):
         days = int(request.GET.get('days', 30))
     except (TypeError, ValueError):
         return Response({'error': 'Invalid days parameter'}, status=status.HTTP_400_BAD_REQUEST)
+    if days < 1 or days > 3650:
+        return Response({'error': 'Invalid days parameter'}, status=status.HTTP_400_BAD_REQUEST)
     return Response(get_user_analytics(request.user, days=days))
 
 

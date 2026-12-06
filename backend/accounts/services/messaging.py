@@ -98,6 +98,9 @@ def start_or_get_conversation(
     Return an existing conversation between two users for a listing,
     or create a new one (optionally with an initial message and notification).
     """
+    if other_user.id == user.id:
+        raise ValueError('Cannot start a conversation with yourself')
+
     existing_conversation = (
         Conversation.objects.filter(participants=user)
         .filter(participants=other_user)
@@ -105,6 +108,8 @@ def start_or_get_conversation(
         .first()
     )
     if existing_conversation is not None:
+        if initial_message:
+            send_conversation_message(user, existing_conversation, initial_message)
         return existing_conversation, False
 
     conversation = Conversation.objects.create(

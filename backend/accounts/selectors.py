@@ -145,6 +145,8 @@ def get_user_files(
 
 def get_property_images_page(property_id: str, *, page: int = 1, limit: int = 10) -> dict[str, Any]:
     """Paginate uploaded property images merged with legacy Listing photo_* fields."""
+    if page < 1 or limit < 1:
+        raise ValueError('page and limit must be positive integers')
     limit = min(limit, 50)
     offset = (page - 1) * limit
 

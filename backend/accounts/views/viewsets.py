@@ -178,8 +178,23 @@ def start_conversation(request):
         )
 
     try:
-        other_user = User.objects.get(id=other_user_id)
-        property_obj = Listing.objects.get(id=property_id) if property_id else None
+        other_user_id_int = int(other_user_id)
+        property_id_int = int(property_id) if property_id is not None and property_id != '' else None
+    except (ValueError, TypeError):
+        return Response(
+            {'error': 'Invalid user or property ID'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if other_user_id_int == request.user.id:
+        return Response(
+            {'error': 'Cannot start a conversation with yourself'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        other_user = User.objects.get(id=other_user_id_int)
+        property_obj = Listing.objects.get(id=property_id_int) if property_id_int is not None else None
     except (User.DoesNotExist, Listing.DoesNotExist):
         return Response(
             {'error': 'User or property not found'},
@@ -192,7 +207,7 @@ def start_conversation(request):
         property_obj=property_obj,
         initial_message=initial_message,
     )
-    serializer = ConversationSerializer(conversation)
+    serializer = ConversationSerializer(conversation, context={'request': request})
     return Response(
         serializer.data,
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,

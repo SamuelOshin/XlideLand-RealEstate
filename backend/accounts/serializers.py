@@ -261,7 +261,12 @@ class TourSerializer(serializers.ModelSerializer):
             'realtor_name', 'realtor_phone', 'realtor_email', 'user_name'
         ]
         read_only_fields = ['id', 'confirmation_code', 'created_at', 'updated_at']
-    
+
+    def validate_listing_id(self, value):
+        if not Listing.objects.filter(id=value, is_published=True).exists():
+            raise serializers.ValidationError('This property is no longer available.')
+        return value
+
     def create(self, validated_data):
         validated_data['user'] = self.context['request'].user
         # Auto-assign realtor from listing

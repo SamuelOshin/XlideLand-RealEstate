@@ -37,10 +37,16 @@ def store_file_metadata(request):
             },
             status=status.HTTP_201_CREATED,
         )
-    except Exception as exc:
+    except ValueError as exc:
         return Response(
             {'success': False, 'error': str(exc)},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+    except Exception as exc:
+        logger.error("Error storing file metadata: %s", exc)
+        return Response(
+            {'success': False, 'error': 'Failed to store file metadata'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
 
@@ -129,10 +135,16 @@ def create_upload_session(request):
             },
             status=status.HTTP_201_CREATED,
         )
-    except Exception as exc:
+    except ValueError as exc:
         return Response(
             {'success': False, 'error': str(exc)},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+    except Exception as exc:
+        logger.error("Error creating upload session: %s", exc)
+        return Response(
+            {'success': False, 'error': 'Failed to create upload session'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
 

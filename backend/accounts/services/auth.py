@@ -43,7 +43,7 @@ def verify_google_tokens(
         if id_token
         else get_google_user_data(access_token, 'access_token')
     )
-    if not google_user_data:
+    if not google_user_data or not google_user_data.get('google_id') or not google_user_data.get('email'):
         raise OAuthError('Invalid Google token', status_code=401)
     return google_user_data
 
@@ -54,8 +54,10 @@ def login_or_register_google_user(google_user_data: dict[str, Any]) -> dict[str,
     Find an existing user by Google ID or email, or create a new buyer account,
     and return JWT tokens plus serialized user payload.
     """
-    google_id = google_user_data['google_id']
-    email = google_user_data['email']
+    google_id = google_user_data.get('google_id')
+    email = google_user_data.get('email')
+    if not google_id or not email:
+        raise OAuthError('Invalid Google user data', status_code=401)
     picture = google_user_data.get('picture', '')
     email_verified = google_user_data.get('email_verified', False)
     now = timezone.now()
@@ -103,6 +105,9 @@ def login_or_register_google_user(google_user_data: dict[str, Any]) -> dict[str,
             )
             logger.info("Created new Google user: %s", user.email)
 
+    if not user.is_active:
+        raise OAuthError('User account is disabled', status_code=403)
+
     refresh = RefreshToken.for_user(user)
     access_token = refresh.access_token
 
@@ -130,7 +135,10 @@ def login_or_register_google_user(google_user_data: dict[str, Any]) -> dict[str,
 @transaction.atomic
 def link_google_account_to_user(user: User, google_user_data: dict[str, Any]) -> dict[str, Any]:
     """Link a verified Google account to an already authenticated user."""
-    google_id = google_user_data['google_id']
+    google_id = google_user_data.get('google_id')
+    email = google_user_data.get('email')
+    if not google_id or not email:
+        raise OAuthError('Invalid Google user data', status_code=401)
     if UserProfile.objects.filter(google_id=google_id).exclude(user=user).exists():
         raise OAuthError('This Google account is already linked to another user', status_code=400)
 
