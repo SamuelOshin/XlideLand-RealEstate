@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import (
     Listing, PropertyCategory, PropertyFeature, 
-    ListingAnalytics, PriceHistory, RealtorReview, PropertyModeration
+    ListingAnalytics, PriceHistory, PropertyModeration
 )
 from realtors.serializers import RealtorSerializer
 
@@ -96,16 +96,6 @@ class ListingListSerializer(serializers.ModelSerializer):
             'photo_main', 'realtor_name', 'category_name', 'list_date', 'description',
             'is_featured', 'days_on_market'
         ]
-
-class RealtorReviewSerializer(serializers.ModelSerializer):
-    user_name = serializers.CharField(source='user.username', read_only=True)
-    
-    class Meta:
-        model = RealtorReview
-        fields = ['id', 'user', 'user_name', 'rating', 'title', 'review_text', 
-                 'created_at', 'is_verified']
-        read_only_fields = ['user', 'created_at']
-
 
 class ListingCreateSerializer(serializers.ModelSerializer):
     """
@@ -227,19 +217,3 @@ class PropertyModerationUpdateSerializer(serializers.ModelSerializer):
             instance.reviewed_date = timezone.now()
         
         return super().update(instance, validated_data)
-    """
-    Special serializer for listings in moderation that includes realtor details
-    """
-    realtor_name = serializers.CharField(source='realtor.name', read_only=True)
-    realtor_email = serializers.CharField(source='realtor.email', read_only=True)
-    category_name = serializers.CharField(source='category.name', read_only=True)
-    days_on_market = serializers.ReadOnlyField()
-    
-    class Meta:
-        model = Listing
-        fields = [
-            'id', 'title', 'address', 'city', 'state', 'neighborhood', 'price', 
-            'listing_type', 'property_type', 'bedrooms', 'bathrooms', 'sqft', 
-            'photo_main', 'realtor_name', 'realtor_email', 'category_name', 
-            'list_date', 'description', 'is_featured', 'days_on_market', 'year_built'
-        ]

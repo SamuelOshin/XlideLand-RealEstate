@@ -47,7 +47,6 @@ LOCAL_APPS = [
     'listings.apps.ListingsConfig',
     'realtors.apps.RealtorsConfig',
     'contacts.apps.ContactsConfig',
-    'pages.apps.PagesConfig',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -321,11 +320,3 @@ SEND_USER_CONFIRMATIONS = os.getenv('SEND_USER_CONFIRMATIONS', 'True').lower() =
 USE_THREADING_NOTIFICATIONS = os.getenv('USE_THREADING_NOTIFICATIONS', 'True').lower() == 'true'
 USE_DATABASE_QUEUE = os.getenv('USE_DATABASE_QUEUE', 'False').lower() == 'true'
 # If both are False, uses synchronous processing
-
-# Celery Configuration for Async Tasks
-CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', 'redis://localhost:6379/0')
-CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', 'redis://localhost:6379/0')
-CELERY_ACCEPT_CONTENT = ['json']
-CELERY_TASK_SERIALIZER = 'json'
-CELERY_RESULT_SERIALIZER = 'json'
-CELERY_TIMEZONE = 'UTC'

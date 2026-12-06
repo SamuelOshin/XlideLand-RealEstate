@@ -34,7 +34,6 @@ urlpatterns = [
     path('api/listings/', include('listings.urls')),
     path('api/realtors/', include('realtors.urls')),
     path('api/contacts/', include('contacts.urls')),
-    path('api/', include('pages.urls')),
 ]
 
 # Serve media files in development

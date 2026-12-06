@@ -44,7 +44,6 @@ urlpatterns = [
     
     # =================== FILE UPLOAD & RETRIEVAL ENDPOINTS ===================
     path('files/store-metadata/', views.store_file_metadata, name='store-file-metadata'),
-    path('files/', views.get_user_files, name='get-user-files'),
     path('upload-sessions/', views.create_upload_session, name='create-upload-session'),
     path('upload-sessions/<uuid:session_id>/', views.get_upload_session, name='get-upload-session'),
     
@@ -58,11 +57,4 @@ urlpatterns = [
     
     # =================== VIEWSET ENDPOINTS ===================
     path('', include(router.urls)),
-    
-    # =================== LEGACY ENDPOINTS ===================
-    # Kept for backwards compatibility with existing templates
-    path('legacy/login/', views.login, name='legacy-login'),
-    path('legacy/register/', views.register, name='legacy-register'),
-    path('legacy/logout/', views.logout, name='legacy-logout'),
-    path('legacy/dashboard/', views.dashboard, name='legacy-dashboard'),
 ]

@@ -36,39 +36,6 @@ class ContactSerializer(serializers.ModelSerializer):
         return value
 
 
-class ContactCreateSerializer(serializers.ModelSerializer):
-    """
-    Serializer for creating new contacts
-    """
-    class Meta:
-        model = Contact
-        fields = [
-            'listing', 'listing_id', 'name', 'email', 'phone', 'message', 
-            'user_id', 'property_type', 'budget_range', 'timeline',
-            'contact_type', 'subject'
-        ]
-
-    def create(self, validated_data):
-        """Create contact with proper timestamp"""
-        from django.utils import timezone
-        
-        # Ensure contact_date is set to current time
-        validated_data['contact_date'] = timezone.now()
-        return super().create(validated_data)
-
-    def validate_email(self, value):
-        """Validate email format"""
-        if not value:
-            raise serializers.ValidationError("Email is required")
-        return value
-
-    def validate_name(self, value):
-        """Validate name is provided"""
-        if not value:
-            raise serializers.ValidationError("Name is required")
-        return value
-
-
 class ContactUpdateSerializer(serializers.ModelSerializer):
     """
     Serializer for updating contact status (admin use)
