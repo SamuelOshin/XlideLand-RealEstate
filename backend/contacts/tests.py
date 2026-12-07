@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from .models import Contact
 
 
-@mock.patch('contacts.views_budget.send_contact_notifications')
+@mock.patch('contacts.services.send_contact_notifications')
 class PropertyInquiryAPITests(TestCase):
     """The 'Request information' form on a property page posts here."""
 
@@ -23,7 +23,8 @@ class PropertyInquiryAPITests(TestCase):
     }
 
     def test_inquiry_is_saved_and_notifies(self, notify):
-        response = APIClient().post('/api/contacts/', self.payload, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = APIClient().post('/api/contacts/', self.payload, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         contact = Contact.objects.get()
         self.assertEqual((contact.listing_id, contact.contact_type), (1, 'property'))
@@ -36,6 +37,31 @@ class PropertyInquiryAPITests(TestCase):
         for field in ('name', 'email', 'phone'):
             self.assertIn(field, errors)
         notify.assert_not_called()
+
+    def test_anonymous_cannot_spoof_status_or_user_id_and_invalid_email_rejected(self, notify):
+        victim = get_user_model().objects.create_user(username='victim', password='test-password')
+        bad_email = APIClient().post('/api/contacts/', {
+            'name': 'Bad', 'email': 'not-an-email', 'phone': '+2348012345678',
+        }, format='json')
+        self.assertEqual(bad_email.status_code, 400)
+        self.assertIn('email', bad_email.json()['errors'])
+
+        spoof = APIClient().post('/api/contacts/', {
+            'name': 'Spoofer', 'email': 'spoofer@example.com', 'phone': '+2348012345678',
+            'status': 'resolved', 'user_id': victim.id,
+        }, format='json')
+        self.assertEqual(spoof.status_code, 201)
+        saved = Contact.objects.get(pk=spoof.json()['contact_id'])
+        self.assertEqual(saved.status, 'new')
+        self.assertIsNone(saved.user_id)
+
+        client = APIClient()
+        client.force_authenticate(user=victim)
+        authed = client.post('/api/contacts/', {
+            'name': 'Victim', 'email': 'victim@example.com', 'phone': '+2348012345678',
+        }, format='json')
+        self.assertEqual(authed.status_code, 201)
+        self.assertEqual(Contact.objects.get(pk=authed.json()['contact_id']).user_id, victim.id)
 
 
 class ContactManagementPermissionTests(TestCase):
@@ -84,3 +110,22 @@ class ContactManagementPermissionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.contact.refresh_from_db()
         self.assertEqual(self.contact.status, 'contacted')
+
+    def test_user_contacts_returns_only_authenticated_users_inquiries(self):
+        Contact.objects.create(
+            name='Buyer',
+            email='buyer@example.com',
+            phone='+2348099999999',
+            message='My inquiry',
+            user_id=self.regular_user.id,
+        )
+        self.client.force_authenticate(user=self.regular_user)
+        response = self.client.get('/api/contacts/user/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['message'], 'My inquiry')
+
+        # Detail view ignores list query filters
+        self.client.force_authenticate(user=self.staff_user)
+        detail_res = self.client.get(f'/api/contacts/{self.contact.id}/?status=closed')
+        self.assertEqual(detail_res.status_code, 200)

@@ -260,7 +260,7 @@ export async function POST(request: NextRequest) {
     };
 
     console.log('Creating property in Django with data:', listingData);
-    const createResponse = await fetch(`${backendUrl}/api/listings/create/`, {
+    const createResponse = await fetch(`${backendUrl}/api/listings/`, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(listingData),

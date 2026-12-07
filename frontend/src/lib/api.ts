@@ -480,9 +480,9 @@ export const listingsAPI = {
     return response.data
   },
 
-  // Get legacy featured listings (non-paginated)
+  // Get featured listings (legacy helper backed by paginated featured endpoint)
   getFeaturedListingsLegacy: async (): Promise<Listing[]> => {
-    const response = await api.get('/api/listings/featured/legacy/')
+    const response = await api.get('/api/listings/featured/?limit=6')
     return response.data.results || response.data
   },
 
@@ -499,10 +499,10 @@ export const listingsAPI = {
     return response.data
   },
 
-  // Legacy search (non-paginated)
+  // Legacy search helper backed by paginated search endpoint
   searchListingsLegacy: async (searchParams: any): Promise<{ results: Listing[]; count: number }> => {
     const queryParams = new URLSearchParams(searchParams).toString()
-    const response = await api.get(`/api/listings/search/legacy/?${queryParams}`)
+    const response = await api.get(`/api/listings/search/?${queryParams}`)
     return response.data
   },
 

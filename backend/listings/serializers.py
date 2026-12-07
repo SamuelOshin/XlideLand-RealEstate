@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import (
     Listing, PropertyCategory, PropertyFeature, 
@@ -102,36 +104,35 @@ class ListingCreateSerializer(serializers.ModelSerializer):
     Serializer for creating new listings
     """
     features = serializers.ListField(
-        child=serializers.CharField(),
+        child=serializers.CharField(max_length=100),
         required=False,
-        write_only=True 
+        write_only=True,
     )
-    
 
     class Meta:
         model = Listing
         fields = [
             'realtor', 'title', 'address', 'city', 'state', 'zipcode',
-            'description', 'price', 'listing_type', 'property_type',
+            'neighborhood', 'description', 'price', 'listing_type', 'property_type',
             'bedrooms', 'bathrooms', 'sqft', 'lot_size', 'year_built',
             'garage', 'parking_spaces', 'floors', 'fireplaces',
             'heating', 'cooling', 'hoa_fee', 'property_taxes',
-            'features', 
-            # 'category', # Add if you intend to send category_id for creation
+            'features',
             'photo_main', 'photo_1', 'photo_2', 'photo_3',
             'photo_4', 'photo_5', 'photo_6',
-            'is_published', 'is_featured'
+            'is_published', 'is_featured',
         ]
-
-    def create(self, validated_data):
-        feature_names = validated_data.pop('features', [])
-        listing = Listing.objects.create(**validated_data)
-
-        if feature_names:
-            for feature_name in feature_names:
-                feature, created = PropertyFeature.objects.get_or_create(name=feature_name)
-                listing.features.add(feature)
-        return listing
+        extra_kwargs = {
+            'realtor': {'required': False},
+            'garage': {'min_value': 0},
+            'parking_spaces': {'min_value': 0},
+            'floors': {'min_value': 1},
+            'fireplaces': {'min_value': 0},
+            'year_built': {'min_value': 1600},
+            'lot_size': {'min_value': Decimal('0')},
+            'hoa_fee': {'min_value': Decimal('0')},
+            'property_taxes': {'min_value': Decimal('0')},
+        }
 
     def validate_price(self, value):
         """Validate that price is positive"""
@@ -139,24 +140,72 @@ class ListingCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Price must be greater than 0")
         return value
 
+    def validate_bedrooms(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Bedrooms must be greater than 0")
+        return value
+
+    def validate_bathrooms(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Bathrooms must be greater than 0")
+        return value
+
+    def validate_sqft(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Square footage must be greater than 0")
+        return value
+
 
 class ListingUpdateSerializer(serializers.ModelSerializer):
     """
     Serializer for updating existing listings
     """
+    features = serializers.ListField(
+        child=serializers.CharField(max_length=100),
+        required=False,
+        write_only=True,
+    )
+
     class Meta:
         model = Listing
         fields = [
-            'title', 'address', 'city', 'state', 'zipcode', 'description', 
-            'price', 'bedrooms', 'bathrooms', 'garage', 'sqft', 'lot_size', 
-            'photo_main', 'photo_1', 'photo_2', 'photo_3', 'photo_4', 
-            'photo_5', 'photo_6', 'is_published'
+            'title', 'address', 'city', 'state', 'zipcode', 'neighborhood', 'description',
+            'price', 'listing_type', 'property_type', 'bedrooms', 'bathrooms', 'garage',
+            'parking_spaces', 'sqft', 'lot_size', 'year_built', 'floors', 'fireplaces',
+            'heating', 'cooling', 'hoa_fee', 'property_taxes', 'features',
+            'photo_main', 'photo_1', 'photo_2', 'photo_3', 'photo_4',
+            'photo_5', 'photo_6', 'is_published', 'is_featured',
         ]
+        extra_kwargs = {
+            'garage': {'min_value': 0},
+            'parking_spaces': {'min_value': 0},
+            'floors': {'min_value': 1},
+            'fireplaces': {'min_value': 0},
+            'year_built': {'min_value': 1600},
+            'lot_size': {'min_value': Decimal('0')},
+            'hoa_fee': {'min_value': Decimal('0')},
+            'property_taxes': {'min_value': Decimal('0')},
+        }
 
     def validate_price(self, value):
         """Validate that price is positive"""
         if value <= 0:
             raise serializers.ValidationError("Price must be greater than 0")
+        return value
+
+    def validate_bedrooms(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Bedrooms must be greater than 0")
+        return value
+
+    def validate_bathrooms(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Bathrooms must be greater than 0")
+        return value
+
+    def validate_sqft(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Square footage must be greater than 0")
         return value
 
 class ModerationListingSerializer(serializers.ModelSerializer):
@@ -217,3 +266,16 @@ class PropertyModerationUpdateSerializer(serializers.ModelSerializer):
             instance.reviewed_date = timezone.now()
         
         return super().update(instance, validated_data)
+
+
+class PropertyModerationActionSerializer(serializers.Serializer):
+    """Serializer for moderation reject/flag reason payloads."""
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default='',
+    )
+
+    def validate_reason(self, value):
+        return value or ''

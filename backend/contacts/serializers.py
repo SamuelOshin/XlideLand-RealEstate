@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email as django_validate_email
 from rest_framework import serializers
 from .models import Contact
 
@@ -21,13 +23,18 @@ class ContactSerializer(serializers.ModelSerializer):
             'contact_type_display', 'status_display', 'property_type_display',
             'budget_range_display', 'timeline_display'
         ]
-        read_only_fields = ('id', 'contact_date', 'responded_at', 'resolved_at', 'notes')
+        read_only_fields = ('id', 'contact_date', 'responded_at', 'resolved_at', 'notes', 'status', 'user_id')
 
     def validate_email(self, value):
         """Validate email format"""
-        if not value:
+        cleaned = (value or '').strip()
+        if not cleaned:
             raise serializers.ValidationError("Email is required")
-        return value
+        try:
+            django_validate_email(cleaned)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError("Enter a valid email address") from exc
+        return cleaned
 
     def validate_name(self, value):
         """Validate name is provided"""
