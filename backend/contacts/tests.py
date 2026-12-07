@@ -23,7 +23,8 @@ class PropertyInquiryAPITests(TestCase):
     }
 
     def test_inquiry_is_saved_and_notifies(self, notify):
-        response = APIClient().post('/api/contacts/', self.payload, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = APIClient().post('/api/contacts/', self.payload, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         contact = Contact.objects.get()
         self.assertEqual((contact.listing_id, contact.contact_type), (1, 'property'))

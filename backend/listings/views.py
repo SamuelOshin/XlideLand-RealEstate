@@ -43,7 +43,12 @@ class ListingViewSet(viewsets.ModelViewSet):
     filterset_fields = ['city', 'state', 'bedrooms', 'bathrooms', 'realtor', 'is_featured']
     search_fields = ['title', 'description', 'address', 'city', 'state', 'neighborhood']
     ordering_fields = ['price', 'list_date', 'sqft', 'bedrooms', 'is_featured']
-    ordering = ['-list_date']
+    ordering = ['-list_date', '-id']
+
+    def filter_queryset(self, queryset):
+        if self.action in ('list', 'search'):
+            return super().filter_queryset(queryset)
+        return queryset
 
     def get_queryset(self):
         return get_listings_queryset_for_action(
@@ -139,7 +144,12 @@ class PropertyModerationViewSet(
     filterset_fields = ['status', 'priority']
     search_fields = ['listing__title', 'listing__address', 'listing__city']
     ordering_fields = ['submitted_date', 'priority', 'status']
-    ordering = ['-priority', '-submitted_date']
+    ordering = ['-priority', '-submitted_date', '-id']
+
+    def filter_queryset(self, queryset):
+        if self.action == 'list':
+            return super().filter_queryset(queryset)
+        return queryset
 
     def get_serializer_class(self):
         if self.action in ('update', 'partial_update'):

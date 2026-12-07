@@ -99,6 +99,7 @@ class RealtorUpdateSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             'photo': {'required': False},
+            'years_experience': {'min_value': 0},
         }
 
     def validate_email(self, value):

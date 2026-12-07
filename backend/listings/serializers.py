@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import (
     Listing, PropertyCategory, PropertyFeature, 
@@ -122,6 +124,14 @@ class ListingCreateSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             'realtor': {'required': False},
+            'garage': {'min_value': 0},
+            'parking_spaces': {'min_value': 0},
+            'floors': {'min_value': 1},
+            'fireplaces': {'min_value': 0},
+            'year_built': {'min_value': 1600},
+            'lot_size': {'min_value': Decimal('0')},
+            'hoa_fee': {'min_value': Decimal('0')},
+            'property_taxes': {'min_value': Decimal('0')},
         }
 
     def validate_price(self, value):
@@ -166,6 +176,16 @@ class ListingUpdateSerializer(serializers.ModelSerializer):
             'photo_main', 'photo_1', 'photo_2', 'photo_3', 'photo_4',
             'photo_5', 'photo_6', 'is_published', 'is_featured',
         ]
+        extra_kwargs = {
+            'garage': {'min_value': 0},
+            'parking_spaces': {'min_value': 0},
+            'floors': {'min_value': 1},
+            'fireplaces': {'min_value': 0},
+            'year_built': {'min_value': 1600},
+            'lot_size': {'min_value': Decimal('0')},
+            'hoa_fee': {'min_value': Decimal('0')},
+            'property_taxes': {'min_value': Decimal('0')},
+        }
 
     def validate_price(self, value):
         """Validate that price is positive"""

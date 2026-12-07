@@ -39,7 +39,7 @@ def apply_listing_query_filters(queryset: QuerySet[Listing], params: Any) -> Que
             queryset = queryset.filter(**{lookup: value})
 
     price_max = parse_non_negative_number(params.get('price_max'))
-    if price_max is not None and params.get('max_price') is None:
+    if price_max is not None and parse_non_negative_number(params.get('max_price')) is None:
         queryset = queryset.filter(price__lte=price_max)
 
     property_type = params.get('property_type')
@@ -58,6 +58,7 @@ def apply_listing_query_filters(queryset: QuerySet[Listing], params: Any) -> Que
             | Q(address__icontains=legacy_q)
             | Q(city__icontains=legacy_q)
             | Q(state__icontains=legacy_q)
+            | Q(neighborhood__icontains=legacy_q)
         )
 
     return queryset
@@ -77,7 +78,7 @@ def get_listings_queryset_for_action(*, action: str, user: Any, params: Any) -> 
             return base.filter(Q(is_published=True) | Q(realtor__user=user))
         return base.filter(is_published=True)
 
-    published = base.filter(is_published=True).order_by('-list_date')
+    published = base.filter(is_published=True).order_by('-list_date', '-id')
     return apply_listing_query_filters(published, params)
 
 
@@ -91,4 +92,4 @@ def get_featured_listings_queryset() -> QuerySet[Listing]:
             default=Value(2),
             output_field=IntegerField(),
         )
-    ).order_by('featured_tier', '-list_date')
+    ).order_by('featured_tier', '-list_date', '-id')

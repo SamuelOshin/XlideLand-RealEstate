@@ -22,12 +22,14 @@ class RealtorViewSet(ModelViewSet):
     lookup_value_regex = r'\d+'
 
     def get_queryset(self):
-        params = self.request.query_params
-        return get_realtors_queryset(
-            user_id=params.get('user_id'),
-            is_mvp=params.get('is_mvp'),
-            is_active=params.get('is_active'),
-        )
+        if self.action == 'list':
+            params = self.request.query_params
+            return get_realtors_queryset(
+                user_id=params.get('user_id'),
+                is_mvp=params.get('is_mvp'),
+                is_active=params.get('is_active'),
+            )
+        return get_realtors_queryset()
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve', 'mvp'):

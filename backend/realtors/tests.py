@@ -123,3 +123,25 @@ class RealtorViewSetTests(TestCase):
         # Realtor with no listings deletes cleanly
         ok_del = self.client.delete(f'/api/realtors/{self.realtor_other.id}/')
         self.assertEqual(ok_del.status_code, 204)
+
+    def test_detail_endpoints_ignore_list_filters_and_reject_negative_experience(self):
+        self.assertEqual(
+            self.client.get(f'/api/realtors/{self.realtor_owner.id}/?user_id=999999').status_code,
+            200,
+        )
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(
+            self.client.patch(
+                f'/api/realtors/{self.realtor_owner.id}/?is_active=false',
+                {'phone': '0777'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        bad_exp = self.client.patch(
+            f'/api/realtors/{self.realtor_owner.id}/',
+            {'years_experience': -5},
+            format='json',
+        )
+        self.assertEqual(bad_exp.status_code, 400)
+        self.assertIn('years_experience', bad_exp.json())

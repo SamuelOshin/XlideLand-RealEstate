@@ -233,3 +233,49 @@ class ListingViewSetCrudAndPermissionsTests(TestCase):
         self.assertEqual(feat_res.status_code, 200)
         titles = [item['title'] for item in feat_res.json()['results']]
         self.assertEqual(titles[0], 'Older Featured')
+
+    def test_detail_endpoints_ignore_list_filters_and_price_max_and_negative_bounds(self):
+        # Detail endpoint ignores list filters
+        self.assertEqual(
+            self.client.get(f'/api/listings/{self.listing.id}/?city=Abuja').status_code,
+            200,
+        )
+        moderation = PropertyModeration.objects.create(listing=self.listing)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/approve/?status=rejected').status_code,
+            200,
+        )
+
+        # ?max_price=&price_max=200000 applies price_max, and ?q= matches neighborhood
+        self.listing.neighborhood = 'Maitama'
+        self.listing.save(update_fields=['neighborhood'])
+        Listing.objects.create(
+            realtor=self.realtor, title='Expensive', address='9 Rd', city='Lekki',
+            state='Lagos', zipcode='100001', price=400000, bedrooms=3, bathrooms=2, sqft=1800,
+        )
+        price_res = self.client.get('/api/listings/?max_price=&price_max=200000')
+        self.assertEqual([item['title'] for item in price_res.json()['results']], ['Initial House'])
+        q_res = self.client.get('/api/listings/search/?q=Maitama')
+        self.assertEqual([item['title'] for item in q_res.json()['results']], ['Initial House'])
+
+        # Negative bounds rejected on create & update
+        self.client.force_authenticate(self.seller)
+        bad_create = self.client.post('/api/listings/', {
+            'title': 'Neg', 'address': '1 Rd', 'city': 'Lekki', 'state': 'Lagos',
+            'zipcode': '100001', 'price': 100000, 'bedrooms': 2, 'bathrooms': 2,
+            'sqft': 1000, 'garage': -1, 'floors': 0, 'year_built': 1200,
+            'lot_size': '-1.00', 'hoa_fee': '-5.00',
+        }, format='json')
+        self.assertEqual(bad_create.status_code, 400)
+        for field in ('garage', 'floors', 'year_built', 'lot_size', 'hoa_fee'):
+            self.assertIn(field, bad_create.json())
+
+        bad_patch = self.client.patch(
+            f'/api/listings/{self.listing.id}/',
+            {'parking_spaces': -2, 'property_taxes': '-10.00'},
+            format='json',
+        )
+        self.assertEqual(bad_patch.status_code, 400)
+        self.assertIn('parking_spaces', bad_patch.json())
+        self.assertIn('property_taxes', bad_patch.json())
