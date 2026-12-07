@@ -13,7 +13,7 @@ from .serializers import (
     RealtorSerializer,
     RealtorUpdateSerializer,
 )
-from .services import create_realtor_profile, update_realtor_profile
+from .services import create_realtor_profile, delete_realtor_profile, update_realtor_profile
 
 
 class RealtorViewSet(ModelViewSet):
@@ -49,7 +49,10 @@ class RealtorViewSet(ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         realtor = create_realtor_profile(validated_data=serializer.validated_data)
-        return Response(RealtorSerializer(realtor).data, status=status.HTTP_201_CREATED)
+        return Response(
+            RealtorSerializer(realtor, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
@@ -61,10 +64,17 @@ class RealtorViewSet(ModelViewSet):
             validated_data=serializer.validated_data,
             actor=request.user,
         )
-        return Response(RealtorSerializer(updated).data)
+        return Response(RealtorSerializer(updated, context=self.get_serializer_context()).data)
+
+    def perform_destroy(self, instance):
+        delete_realtor_profile(instance=instance)
 
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])
     def mvp(self, request):
         """Return MVP realtors."""
-        serializer = RealtorListSerializer(get_mvp_realtors(), many=True)
+        serializer = RealtorListSerializer(
+            get_mvp_realtors(),
+            many=True,
+            context=self.get_serializer_context(),
+        )
         return Response(serializer.data)

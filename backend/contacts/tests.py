@@ -37,6 +37,31 @@ class PropertyInquiryAPITests(TestCase):
             self.assertIn(field, errors)
         notify.assert_not_called()
 
+    def test_anonymous_cannot_spoof_status_or_user_id_and_invalid_email_rejected(self, notify):
+        victim = get_user_model().objects.create_user(username='victim', password='test-password')
+        bad_email = APIClient().post('/api/contacts/', {
+            'name': 'Bad', 'email': 'not-an-email', 'phone': '+2348012345678',
+        }, format='json')
+        self.assertEqual(bad_email.status_code, 400)
+        self.assertIn('email', bad_email.json()['errors'])
+
+        spoof = APIClient().post('/api/contacts/', {
+            'name': 'Spoofer', 'email': 'spoofer@example.com', 'phone': '+2348012345678',
+            'status': 'resolved', 'user_id': victim.id,
+        }, format='json')
+        self.assertEqual(spoof.status_code, 201)
+        saved = Contact.objects.get(pk=spoof.json()['contact_id'])
+        self.assertEqual(saved.status, 'new')
+        self.assertIsNone(saved.user_id)
+
+        client = APIClient()
+        client.force_authenticate(user=victim)
+        authed = client.post('/api/contacts/', {
+            'name': 'Victim', 'email': 'victim@example.com', 'phone': '+2348012345678',
+        }, format='json')
+        self.assertEqual(authed.status_code, 201)
+        self.assertEqual(Contact.objects.get(pk=authed.json()['contact_id']).user_id, victim.id)
+
 
 class ContactManagementPermissionTests(TestCase):
     def setUp(self):
@@ -98,3 +123,8 @@ class ContactManagementPermissionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]['message'], 'My inquiry')
+
+        # Detail view ignores list query filters
+        self.client.force_authenticate(user=self.staff_user)
+        detail_res = self.client.get(f'/api/contacts/{self.contact.id}/?status=closed')
+        self.assertEqual(detail_res.status_code, 200)

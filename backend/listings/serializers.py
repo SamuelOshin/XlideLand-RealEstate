@@ -102,7 +102,7 @@ class ListingCreateSerializer(serializers.ModelSerializer):
     Serializer for creating new listings
     """
     features = serializers.ListField(
-        child=serializers.CharField(),
+        child=serializers.CharField(max_length=100),
         required=False,
         write_only=True,
     )
@@ -151,7 +151,7 @@ class ListingUpdateSerializer(serializers.ModelSerializer):
     Serializer for updating existing listings
     """
     features = serializers.ListField(
-        child=serializers.CharField(),
+        child=serializers.CharField(max_length=100),
         required=False,
         write_only=True,
     )
@@ -246,3 +246,16 @@ class PropertyModerationUpdateSerializer(serializers.ModelSerializer):
             instance.reviewed_date = timezone.now()
         
         return super().update(instance, validated_data)
+
+
+class PropertyModerationActionSerializer(serializers.Serializer):
+    """Serializer for moderation reject/flag reason payloads."""
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default='',
+    )
+
+    def validate_reason(self, value):
+        return value or ''

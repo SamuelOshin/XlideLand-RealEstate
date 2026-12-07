@@ -28,7 +28,7 @@ def get_realtors_queryset(
             uid = int(user_id)
         except (TypeError, ValueError):
             return Realtor.objects.none()
-        if uid <= 0:
+        if uid <= 0 or uid > 2_147_483_647:
             return Realtor.objects.none()
         queryset = queryset.filter(user_id=uid)
 

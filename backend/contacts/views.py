@@ -4,7 +4,6 @@ from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from .models import Contact
 from .selectors import get_contact_stats, get_contacts_queryset, get_user_contacts_queryset
 from .serializers import ContactSerializer, ContactUpdateSerializer
 from .services import create_contact_inquiry
@@ -16,12 +15,14 @@ class ContactViewSet(ModelViewSet):
     lookup_value_regex = r'\d+'
 
     def get_queryset(self):
-        params = self.request.query_params
-        return get_contacts_queryset(
-            status_filter=params.get('status'),
-            contact_type=params.get('contact_type'),
-            search=params.get('search'),
-        )
+        if self.action in ('list', 'list_contacts'):
+            params = self.request.query_params
+            return get_contacts_queryset(
+                status_filter=params.get('status'),
+                contact_type=params.get('contact_type'),
+                search=params.get('search'),
+            )
+        return get_contacts_queryset()
 
     def get_permissions(self):
         if self.action == 'create':
@@ -43,7 +44,8 @@ class ContactViewSet(ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        contact = create_contact_inquiry(serializer=serializer)
+        user_id = request.user.id if request.user.is_authenticated else None
+        contact = create_contact_inquiry(serializer=serializer, user_id=user_id)
         return Response(
             {
                 'status': 'success',

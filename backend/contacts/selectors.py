@@ -35,7 +35,7 @@ def get_contact_stats() -> dict[str, Any]:
     """Aggregate contact counts and status breakdown for the admin dashboard."""
     total_contacts = Contact.objects.count()
     new_contacts = Contact.objects.filter(status='new').count()
-    this_week = timezone.localdate() - timedelta(days=7)
+    this_week = timezone.now() - timedelta(days=7)
 
     status_stats = Contact.objects.values('status').annotate(count=Count('id'))
     recent_contacts = Contact.objects.filter(contact_date__gte=this_week).count()

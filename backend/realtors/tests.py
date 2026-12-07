@@ -1,10 +1,12 @@
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import UserProfile
+from listings.models import Listing
 
 from .models import Realtor
 from .services import create_realtor_profile
@@ -47,6 +49,7 @@ class RealtorViewSetTests(TestCase):
 
         self.assertEqual(self.client.get('/api/realtors/?user_id=999999').json()['results'], [])
         self.assertEqual(self.client.get('/api/realtors/?user_id=abc').json()['results'], [])
+        self.assertEqual(self.client.get('/api/realtors/?user_id=99999999999999999999').json()['results'], [])
 
     def test_mvp_action_returns_only_mvp_realtors(self):
         res = self.client.get('/api/realtors/mvp/')
@@ -91,3 +94,32 @@ class RealtorViewSetTests(TestCase):
         self.assertFalse(realtor.user.is_staff)
         self.assertEqual(UserProfile.objects.get(user=realtor.user).role, 'seller')
         send_email.assert_called_once()
+
+    def test_admin_create_email_validation_and_delete_guard(self):
+        self.client.force_authenticate(self.other)
+        self.assertEqual(
+            self.client.post('/api/realtors/', {'name': 'X', 'phone': '0800', 'email': 'x@example.com'}).status_code,
+            403,
+        )
+
+        self.client.force_authenticate(self.admin)
+        bad_email = self.client.post('/api/realtors/', {
+            'name': 'Bad Email',
+            'phone': '0800',
+            'email': 'not-an-email',
+            'photo': SimpleUploadedFile('agent.jpg', b'img', content_type='image/jpeg'),
+        }, format='multipart')
+        self.assertEqual(bad_email.status_code, 400)
+        self.assertIn('email', bad_email.json())
+
+        # Cannot delete a realtor who still owns listings
+        Listing.objects.create(
+            realtor=self.realtor_owner, title='Owned', address='1 Rd', city='Lekki',
+            state='Lagos', zipcode='100001', price=100000, bedrooms=2, bathrooms=2, sqft=1000,
+        )
+        blocked_del = self.client.delete(f'/api/realtors/{self.realtor_owner.id}/')
+        self.assertEqual(blocked_del.status_code, 400)
+
+        # Realtor with no listings deletes cleanly
+        ok_del = self.client.delete(f'/api/realtors/{self.realtor_other.id}/')
+        self.assertEqual(ok_del.status_code, 204)

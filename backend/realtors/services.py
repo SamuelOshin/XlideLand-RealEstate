@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import EmailMessage
 from django.db import transaction
+from django.utils.html import escape
 from rest_framework import serializers
 
 from accounts.models import UserProfile
@@ -21,9 +22,9 @@ def _send_realtor_credentials_email(name: str, email: str, password: str) -> Non
         email_body = (
             "<html><body>"
             '<h2 style="color: #333;">Your Realtor Account</h2>'
-            f"<p>Hello {name},</p>"
+            f"<p>Hello {escape(name)},</p>"
             "<p>Your login credentials are:</p>"
-            f"<p><strong>Email:</strong> {email}<br><strong>Password:</strong> {password}</p>"
+            f"<p><strong>Email:</strong> {escape(email)}<br><strong>Password:</strong> {escape(password)}</p>"
             "<hr>"
             '<p style="color: #888;">This is an automated message. Please do not reply.</p>'
             "</body></html>"
@@ -99,3 +100,13 @@ def update_realtor_profile(
         setattr(instance, attr, value)
     instance.save()
     return instance
+
+
+@transaction.atomic
+def delete_realtor_profile(*, instance: Realtor) -> None:
+    """Delete a Realtor profile, refusing deletion if listings still reference it."""
+    if instance.listing_set.exists():
+        raise serializers.ValidationError(
+            {'detail': 'Cannot delete realtor while properties are still assigned to them.'}
+        )
+    instance.delete()

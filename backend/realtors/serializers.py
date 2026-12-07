@@ -1,7 +1,25 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email as django_validate_email
 from rest_framework import serializers
 
 from .models import Realtor
+
+
+def _validate_unique_realtor_email(value: str, instance: Realtor | None = None) -> str:
+    cleaned = (value or '').strip()
+    if not cleaned:
+        raise serializers.ValidationError("Email is required")
+    try:
+        django_validate_email(cleaned)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError("Enter a valid email address") from exc
+    qs = Realtor.objects.filter(email__iexact=cleaned)
+    if instance is not None:
+        qs = qs.exclude(pk=instance.pk)
+    if qs.exists():
+        raise serializers.ValidationError("A realtor with this email already exists")
+    return cleaned
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -65,15 +83,7 @@ class RealtorCreateSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
 
     def validate_email(self, value):
-        cleaned = (value or '').strip()
-        if not cleaned:
-            raise serializers.ValidationError("Email is required")
-        qs = Realtor.objects.filter(email__iexact=cleaned)
-        if self.instance is not None:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError("A realtor with this email already exists")
-        return cleaned
+        return _validate_unique_realtor_email(value, instance=self.instance)
 
 
 class RealtorUpdateSerializer(serializers.ModelSerializer):
@@ -92,12 +102,4 @@ class RealtorUpdateSerializer(serializers.ModelSerializer):
         }
 
     def validate_email(self, value):
-        cleaned = (value or '').strip()
-        if not cleaned:
-            raise serializers.ValidationError("Email is required")
-        qs = Realtor.objects.filter(email__iexact=cleaned)
-        if self.instance is not None:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError("A realtor with this email already exists")
-        return cleaned
+        return _validate_unique_realtor_email(value, instance=self.instance)

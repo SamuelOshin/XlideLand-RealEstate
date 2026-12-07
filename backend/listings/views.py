@@ -21,6 +21,7 @@ from .serializers import (
     ListingListSerializer,
     ListingSerializer,
     ListingUpdateSerializer,
+    PropertyModerationActionSerializer,
     PropertyModerationSerializer,
     PropertyModerationUpdateSerializer,
 )
@@ -71,7 +72,10 @@ class ListingViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         listing = create_listing(actor=request.user, validated_data=serializer.validated_data)
-        return Response(ListingSerializer(listing).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ListingSerializer(listing, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
@@ -83,7 +87,7 @@ class ListingViewSet(viewsets.ModelViewSet):
             instance=instance,
             validated_data=serializer.validated_data,
         )
-        return Response(ListingSerializer(updated).data)
+        return Response(ListingSerializer(updated, context=self.get_serializer_context()).data)
 
     @action(
         detail=False,
@@ -127,7 +131,9 @@ class PropertyModerationViewSet(
     """Admin-only ViewSet for reviewing and moderating property listings."""
     lookup_field = 'id'
     lookup_value_regex = r'\d+'
-    queryset = PropertyModeration.objects.select_related('listing', 'listing__realtor', 'reviewed_by').all()
+    queryset = PropertyModeration.objects.select_related(
+        'listing', 'listing__realtor', 'listing__category', 'reviewed_by'
+    ).all()
     permission_classes = [IsAuthenticated, IsAdminUser]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['status', 'priority']
@@ -154,14 +160,24 @@ class PropertyModerationViewSet(
     def reject(self, request, id=None):
         """Reject a property with reason."""
         moderation = self.get_object()
-        reason = request.data.get('reason', '')
-        reject_property_moderation(moderation=moderation, reviewer=request.user, reason=reason)
+        serializer = PropertyModerationActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reject_property_moderation(
+            moderation=moderation,
+            reviewer=request.user,
+            reason=serializer.validated_data['reason'],
+        )
         return Response({'message': 'Property rejected'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def flag(self, request, id=None):
         """Flag a property for high-priority review."""
         moderation = self.get_object()
-        reason = request.data.get('reason', '')
-        flag_property_moderation(moderation=moderation, reviewer=request.user, reason=reason)
+        serializer = PropertyModerationActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        flag_property_moderation(
+            moderation=moderation,
+            reviewer=request.user,
+            reason=serializer.validated_data['reason'],
+        )
         return Response({'message': 'Property flagged for review'}, status=status.HTTP_200_OK)

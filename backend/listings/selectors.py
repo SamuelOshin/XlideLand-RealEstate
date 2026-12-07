@@ -1,7 +1,7 @@
 import math
 from typing import Any
 
-from django.db.models import Q, QuerySet
+from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 
 from .models import Listing
 
@@ -82,28 +82,13 @@ def get_listings_queryset_for_action(*, action: str, user: Any, params: Any) -> 
 
 
 def get_featured_listings_queryset() -> QuerySet[Listing]:
-    """Return featured listings, cascading to MVP realtor listings and latest published if < 6."""
+    """Return featured listings, prioritizing featured -> MVP -> latest published."""
     base = Listing.objects.select_related('realtor', 'category').filter(is_published=True)
-    featured_ids = list(
-        base.filter(is_featured=True).order_by('-list_date').values_list('id', flat=True)
-    )
-    if len(featured_ids) >= 6:
-        return base.filter(id__in=featured_ids).order_by('-list_date')
-
-    mvp_ids = list(
-        base.filter(realtor__is_mvp=True)
-        .exclude(id__in=featured_ids)
-        .order_by('-list_date')
-        .values_list('id', flat=True)
-    )
-    combined_ids = featured_ids + mvp_ids
-
-    if len(combined_ids) < 6:
-        latest_ids = list(
-            base.exclude(id__in=combined_ids)
-            .order_by('-list_date')
-            .values_list('id', flat=True)
+    return base.annotate(
+        featured_tier=Case(
+            When(is_featured=True, then=Value(0)),
+            When(realtor__is_mvp=True, then=Value(1)),
+            default=Value(2),
+            output_field=IntegerField(),
         )
-        combined_ids.extend(latest_ids)
-
-    return base.filter(id__in=combined_ids).order_by('-list_date')
+    ).order_by('featured_tier', '-list_date')

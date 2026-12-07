@@ -191,3 +191,45 @@ class ListingViewSetCrudAndPermissionsTests(TestCase):
         )
         moderation.refresh_from_db()
         self.assertEqual((moderation.status, moderation.priority), ('flagged', 'high'))
+
+        # Null reason coerces to empty string; non-dict body returns 400 (never 500)
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/reject/', {'reason': None}, format='json').status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/flag/', ['bad'], format='json').status_code,
+            400,
+        )
+
+    def test_features_over_100_chars_rejected_and_featured_cascade_preserves_priority(self):
+        self.client.force_authenticate(self.seller)
+        bad_feat = self.client.post('/api/listings/', {
+            'title': 'Long Feat', 'address': '9 Rd', 'city': 'Lekki',
+            'state': 'Lagos', 'zipcode': '100001', 'price': 150000,
+            'bedrooms': 2, 'bathrooms': 2, 'sqft': 1200,
+            'features': ['F' * 150],
+        }, format='json')
+        self.assertEqual(bad_feat.status_code, 400)
+        self.assertIn('features', bad_feat.json())
+
+        # Create 1 older featured listing and 6 newer regular listings
+        older_featured = Listing.objects.create(
+            realtor=self.realtor, title='Older Featured', address='10 Rd', city='Lekki',
+            state='Lagos', zipcode='100001', price=300000, bedrooms=3, bathrooms=3, sqft=2000,
+            is_featured=True,
+        )
+        Listing.objects.filter(pk=older_featured.pk).update(
+            list_date=older_featured.list_date.replace(year=2020)
+        )
+        for i in range(6):
+            Listing.objects.create(
+                realtor=self.other_realtor, title=f'Regular {i}', address=f'{i} Rd', city='Lekki',
+                state='Lagos', zipcode='100001', price=100000, bedrooms=2, bathrooms=2, sqft=1000,
+                is_featured=False,
+            )
+
+        feat_res = self.client.get('/api/listings/featured/?limit=6')
+        self.assertEqual(feat_res.status_code, 200)
+        titles = [item['title'] for item in feat_res.json()['results']]
+        self.assertEqual(titles[0], 'Older Featured')

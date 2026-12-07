@@ -12,9 +12,9 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def create_contact_inquiry(*, serializer: ContactSerializer) -> Contact:
+def create_contact_inquiry(*, serializer: ContactSerializer, user_id: int | None = None) -> Contact:
     """Persist a validated contact inquiry and dispatch notifications."""
-    contact = serializer.save()
+    contact = serializer.save(user_id=user_id, status='new')
 
     contact_data = {
         'id': contact.id,
