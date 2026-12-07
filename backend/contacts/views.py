@@ -1,108 +1,85 @@
-from datetime import timedelta
-
-from django.db import models
-from django.db.models import Count
-from django.utils import timezone
-from rest_framework import generics, status
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework import status
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.viewsets import ModelViewSet
 
 from .models import Contact
+from .selectors import get_contact_stats, get_contacts_queryset, get_user_contacts_queryset
 from .serializers import ContactSerializer, ContactUpdateSerializer
+from .services import create_contact_inquiry
 
 
-class ContactListAPIView(generics.ListAPIView):
-    """
-    List all contacts for staff administrators
-    """
-    queryset = Contact.objects.all().order_by('-contact_date')
-    serializer_class = ContactSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+class ContactViewSet(ModelViewSet):
+    """ViewSet for contact inquiries and staff contact management."""
+    lookup_field = 'id'
+    lookup_value_regex = r'\d+'
 
     def get_queryset(self):
-        """Filter contacts based on query parameters"""
-        queryset = super().get_queryset()
+        params = self.request.query_params
+        return get_contacts_queryset(
+            status_filter=params.get('status'),
+            contact_type=params.get('contact_type'),
+            search=params.get('search'),
+        )
 
-        # Filter by status
-        status_filter = self.request.query_params.get('status')
-        if status_filter:
-            queryset = queryset.filter(status=status_filter)
-
-        # Filter by contact type
-        contact_type_filter = self.request.query_params.get('contact_type')
-        if contact_type_filter:
-            queryset = queryset.filter(contact_type=contact_type_filter)
-
-        # Search by name or email
-        search = self.request.query_params.get('search')
-        if search:
-            queryset = queryset.filter(
-                models.Q(name__icontains=search) |
-                models.Q(email__icontains=search)
-            )
-
-        return queryset
-
-
-class ContactDetailAPIView(generics.RetrieveUpdateAPIView):
-    """
-    Retrieve and update a specific contact for staff administrators
-    """
-    queryset = Contact.objects.all()
-    serializer_class = ContactSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
-    lookup_field = 'id'
+    def get_permissions(self):
+        if self.action == 'create':
+            return [AllowAny()]
+        if self.action == 'user_contacts':
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsAdminUser()]
 
     def get_serializer_class(self):
-        """Use different serializer for updates"""
-        if self.request.method in ['PUT', 'PATCH']:
+        if self.action in ('update', 'partial_update'):
             return ContactUpdateSerializer
         return ContactSerializer
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {'status': 'error', 'errors': serializer.errors},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def user_contacts(request):
-    """
-    Get contacts for the current user
-    """
-    try:
-        contacts = Contact.objects.filter(user_id=request.user.id).order_by('-contact_date')
+        contact = create_contact_inquiry(serializer=serializer)
+        return Response(
+            {
+                'status': 'success',
+                'message': 'Contact form submitted successfully',
+                'contact_id': contact.id,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='list',
+        permission_classes=[IsAuthenticated, IsAdminUser],
+    )
+    def list_contacts(self, request):
+        """Alias for GET /api/contacts/list/ used by admin dashboard."""
+        return self.list(request)
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='user',
+        permission_classes=[IsAuthenticated],
+    )
+    def user_contacts(self, request):
+        """Return contact inquiries for the currently authenticated user."""
+        contacts = get_user_contacts_queryset(request.user.id)
         serializer = ContactSerializer(contacts, many=True)
         return Response(serializer.data)
-    except Exception:
-        return Response(
-            {'error': 'Failed to fetch user contacts'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
 
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAdminUser])
-def contact_stats(request):
-    """
-    Get contact statistics for admin dashboard
-    """
-    try:
-        total_contacts = Contact.objects.count()
-        new_contacts = Contact.objects.filter(status='new').count()
-        today = timezone.localdate()
-        this_week = today - timedelta(days=7)
-
-        status_stats = Contact.objects.values('status').annotate(count=Count('id'))
-        recent_contacts = Contact.objects.filter(
-            contact_date__gte=this_week
-        ).count()
-
-        return Response({
-            'total_contacts': total_contacts,
-            'new_contacts': new_contacts,
-            'recent_contacts': recent_contacts,
-            'status_breakdown': list(status_stats),
-        })
-    except Exception:
-        return Response(
-            {'error': 'Failed to fetch contact stats'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+    @action(
+        detail=False,
+        methods=['get'],
+        permission_classes=[IsAuthenticated, IsAdminUser],
+    )
+    def stats(self, request):
+        """Return contact statistics for the admin dashboard."""
+        return Response(get_contact_stats())

@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from .models import Contact
 
 
-@mock.patch('contacts.views_budget.send_contact_notifications')
+@mock.patch('contacts.services.send_contact_notifications')
 class PropertyInquiryAPITests(TestCase):
     """The 'Request information' form on a property page posts here."""
 
@@ -84,3 +84,17 @@ class ContactManagementPermissionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.contact.refresh_from_db()
         self.assertEqual(self.contact.status, 'contacted')
+
+    def test_user_contacts_returns_only_authenticated_users_inquiries(self):
+        Contact.objects.create(
+            name='Buyer',
+            email='buyer@example.com',
+            phone='+2348099999999',
+            message='My inquiry',
+            user_id=self.regular_user.id,
+        )
+        self.client.force_authenticate(user=self.regular_user)
+        response = self.client.get('/api/contacts/user/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['message'], 'My inquiry')

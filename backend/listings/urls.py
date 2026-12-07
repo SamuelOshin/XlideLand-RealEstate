@@ -1,24 +1,14 @@
-from django.urls import path
-from . import views
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .views import ListingViewSet, PropertyModerationViewSet
 
 app_name = 'listings'
 
+router = DefaultRouter()
+router.register(r'admin/moderation', PropertyModerationViewSet, basename='moderation')
+router.register(r'', ListingViewSet, basename='listing')
+
 urlpatterns = [
-    # API Endpoints
-    path('', views.ListingListAPIView.as_view(), name='listing-list'),
-    path('<int:id>/', views.ListingDetailAPIView.as_view(), name='listing-detail'),
-    path('create/', views.ListingCreateAPIView.as_view(), name='listing-create'),
-    path('<int:id>/update/', views.ListingUpdateAPIView.as_view(), name='listing-update'),
-    path('<int:id>/delete/', views.ListingDeleteAPIView.as_view(), name='listing-delete'),
-    path('featured/', views.FeaturedListingsAPIView.as_view(), name='featured-listings-paginated'),
-    path('featured/legacy/', views.featured_listings, name='featured-listings-legacy'),
-    path('search/', views.SearchListingsAPIView.as_view(), name='search-listings-paginated'),
-    path('search/legacy/', views.search_listings, name='search-listings-legacy'),
-    
-    # Admin Moderation Endpoints
-    path('admin/moderation/', views.PropertyModerationListAPIView.as_view(), name='moderation-list'),
-    path('admin/moderation/<int:id>/', views.PropertyModerationDetailAPIView.as_view(), name='moderation-detail'),
-    path('admin/moderation/<int:moderation_id>/approve/', views.approve_property, name='approve-property'),
-    path('admin/moderation/<int:moderation_id>/reject/', views.reject_property, name='reject-property'),
-    path('admin/moderation/<int:moderation_id>/flag/', views.flag_property, name='flag-property'),
+    path('', include(router.urls)),
 ]

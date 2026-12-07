@@ -1,8 +1,9 @@
+from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from realtors.models import Realtor
-from .models import Listing, PropertyModeration
+from .models import Listing, ListingAnalytics, PriceHistory, PropertyModeration
 from .serializers import PropertyModerationUpdateSerializer
 
 
@@ -86,3 +87,107 @@ class PropertyModerationUpdateSerializerTests(TestCase):
         self.assertEqual(updated.status, 'approved')
         self.assertEqual(updated.notes, 'Verified')
         self.assertIsNotNone(updated.reviewed_date)
+
+
+class ListingViewSetCrudAndPermissionsTests(TestCase):
+    """Tests for RESTful ListingViewSet CRUD, ownership, PriceHistory, and moderation actions."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user('l_admin', 'ladmin@example.com', 'pass12345', is_staff=True)
+        cls.seller = User.objects.create_user('l_seller', 'lseller@example.com', 'pass12345')
+        cls.other_seller = User.objects.create_user('l_other', 'lother@example.com', 'pass12345')
+        cls.buyer = User.objects.create_user('l_buyer', 'lbuyer@example.com', 'pass12345')
+        cls.realtor = Realtor.objects.create(
+            user=cls.seller, name='Seller Agent', photo='photos/s.jpg', phone='0800', email='lseller@example.com'
+        )
+        cls.other_realtor = Realtor.objects.create(
+            user=cls.other_seller, name='Other Agent', photo='photos/o.jpg', phone='0801', email='lother@example.com'
+        )
+        cls.listing = Listing.objects.create(
+            realtor=cls.realtor, title='Initial House', address='1 Rd', city='Lekki',
+            state='Lagos', zipcode='100001', price=200000, bedrooms=3, bathrooms=2, sqft=1800,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_buyer_cannot_create_listing(self):
+        self.client.force_authenticate(self.buyer)
+        res = self.client.post('/api/listings/', {
+            'title': 'Buyer Attempt', 'address': '2 Rd', 'city': 'Lekki',
+            'state': 'Lagos', 'zipcode': '100001', 'price': 100000,
+            'bedrooms': 2, 'bathrooms': 2, 'sqft': 1200,
+        }, format='json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_seller_create_binds_own_realtor_and_initializes_analytics_and_history(self):
+        self.client.force_authenticate(self.seller)
+        res = self.client.post('/api/listings/', {
+            'realtor': self.other_realtor.id,  # Attempted spoof should be ignored
+            'title': 'Seller Villa', 'address': '3 Rd', 'city': 'Ikoyi',
+            'state': 'Lagos', 'zipcode': '100002', 'price': 500000,
+            'bedrooms': 4, 'bathrooms': 4, 'sqft': 3200, 'is_featured': True,
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        created = Listing.objects.get(pk=res.json()['id'])
+        self.assertEqual(created.realtor_id, self.realtor.id)
+        self.assertFalse(created.is_featured)
+        self.assertTrue(ListingAnalytics.objects.filter(listing=created).exists())
+        self.assertTrue(PriceHistory.objects.filter(listing=created, event_type='listed', price=500000).exists())
+
+    def test_update_and_delete_require_ownership_and_track_price_history(self):
+        self.client.force_authenticate(self.other_seller)
+        self.assertEqual(
+            self.client.patch(f'/api/listings/{self.listing.id}/', {'price': 250000}, format='json').status_code,
+            403,
+        )
+        self.assertEqual(self.client.delete(f'/api/listings/{self.listing.id}/').status_code, 403)
+
+        self.client.force_authenticate(self.seller)
+        patch_res = self.client.patch(
+            f'/api/listings/{self.listing.id}/',
+            {'price': 250000, 'is_featured': True},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200, patch_res.content)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.price, 250000)
+        self.assertFalse(self.listing.is_featured)
+        self.assertTrue(
+            PriceHistory.objects.filter(listing=self.listing, event_type='price_increase', price=250000).exists()
+        )
+
+        del_res = self.client.delete(f'/api/listings/{self.listing.id}/')
+        self.assertEqual(del_res.status_code, 204)
+        self.assertFalse(Listing.objects.filter(pk=self.listing.id).exists())
+
+    def test_moderation_approve_reject_flag_actions(self):
+        moderation = PropertyModeration.objects.create(listing=self.listing)
+        self.client.force_authenticate(self.seller)
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/approve/').status_code,
+            403,
+        )
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/reject/', {'reason': 'Incomplete'}, format='json').status_code,
+            200,
+        )
+        self.listing.refresh_from_db()
+        self.assertFalse(self.listing.is_published)
+
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/approve/').status_code,
+            200,
+        )
+        self.listing.refresh_from_db()
+        self.assertTrue(self.listing.is_published)
+
+        self.assertEqual(
+            self.client.post(f'/api/listings/admin/moderation/{moderation.id}/flag/', {'reason': 'Check'}, format='json').status_code,
+            200,
+        )
+        moderation.refresh_from_db()
+        self.assertEqual((moderation.status, moderation.priority), ('flagged', 'high'))
